@@ -1,0 +1,1912 @@
+<!DOCTYPE html>
+<!-- 채용 지원 플래너 화면 (F3018, F3019)
+     서버: uvicorn app.main:app --reload  →  http://localhost:8000/ui/
+     따로 띄울 때: frontend 폴더에서 python -m http.server 5500  →  http://localhost:5500 -->
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>핏플랜 데모</title>
+    <style>
+:root {
+  --bg: #f3f5f9;
+  --panel: #ffffff;
+  --text: #1a2233;
+  --muted: #6b7486;
+  --line: #e2e6ee;
+  --accent: #2f5fd0;
+  --accent-soft: #eaf0ff;
+  --ok: #1f8a4c;
+  --warn: #b7791f;
+  --bad: #c53030;
+  --replan: #7c3aed;
+  --shadow: 0 1px 2px rgba(20, 30, 60, .05), 0 4px 16px rgba(20, 30, 60, .05);
+}
+* { box-sizing: border-box; }
+body { margin: 0; font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.5; }
+
+/* ── 머리 ── */
+header { display: flex; align-items: center; gap: 16px; padding: 12px 24px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; position: sticky; top: 0; z-index: 5; }
+.brand { display: flex; align-items: center; gap: 12px; margin-right: auto; }
+.logo { width: 36px; height: 36px; border-radius: 10px; background: linear-gradient(135deg, #2f5fd0, #5b8cff); color: #fff; font-weight: 800; font-size: 18px; display: grid; place-items: center; }
+h1 { font-size: 18px; margin: 0; letter-spacing: -.01em; }
+h1 small { font-size: 13px; font-weight: 500; color: var(--muted); margin-left: 4px; }
+.tagline { margin: 0; font-size: 12px; color: var(--muted); }
+h2 { font-size: 15px; margin: 0 0 8px; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { font-size: 12px; padding: 2px 9px 2px 20px; border-radius: 999px; background: #f1f4f9; color: var(--muted); position: relative; white-space: nowrap; }
+.chip::before { content: ""; position: absolute; left: 8px; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; background: #b6bdca; }
+.chip.on { color: #17603a; background: #e9f7ef; }
+.chip.on::before { background: var(--ok); }
+.chip.off { color: #8a2c2c; background: #fdecec; }
+.chip.off::before { background: var(--bad); }
+nav { display: flex; gap: 2px; background: #eef1f6; padding: 3px; border-radius: 10px; }
+.tab { border: 0 !important; background: transparent; color: var(--muted); border-radius: 8px; padding: 6px 14px; font-weight: 600; }
+.tab.active { background: var(--panel); color: var(--accent); box-shadow: 0 1px 3px rgba(20, 30, 60, .12); }
+
+button { font: inherit; border: 1px solid var(--accent); background: var(--accent); color: #fff; border-radius: 8px; padding: 6px 12px; cursor: pointer; transition: filter .12s, background .12s; }
+button:hover { filter: brightness(.96); }
+button.ghost { background: transparent; color: var(--accent); border-color: #c9d6f5; }
+button.ghost:hover { background: var(--accent-soft); }
+button:disabled { opacity: .5; cursor: wait; }
+button.danger { border-color: #f1c4c4; color: var(--bad); background: transparent; }
+button.danger:hover { background: #fdecec; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+main { padding: 20px 24px 40px; max-width: 1320px; margin: 0 auto; }
+.hidden { display: none !important; }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+.banner { background: #fff4e5; border-bottom: 1px solid #f3d19e; padding: 8px 24px; color: #7a4b00; }
+.notice { background: var(--accent-soft); border: 1px solid #c9dafc; padding: 8px 12px; border-radius: 8px; margin: 10px 0; }
+.notice.warn { background: #fff4e5; border-color: #f3d19e; }
+.section-title { margin: 18px 0 8px; font-size: 13px; color: var(--muted); font-weight: 700; letter-spacing: .02em; }
+
+/* ── 대화 ── */
+.chat-layout { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
+@media (max-width: 860px) { .chat-layout, .logs-layout { grid-template-columns: 1fr !important; } }
+.chat-col { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); padding: 14px; }
+.messages { height: calc(100vh - 250px); min-height: 360px; overflow-y: auto; padding: 4px 4px 8px; }
+.msg { margin: 10px 0; padding: 10px 14px; border-radius: 14px; white-space: pre-wrap; line-height: 1.55; }
+.msg.user { background: var(--accent); color: #fff; margin-left: 18%; border-bottom-right-radius: 4px; }
+.msg.bot { background: #f4f6fa; margin-right: 4%; border-bottom-left-radius: 4px; }
+.msg.error { background: #fdecec; color: var(--bad); }
+.chat-form { display: flex; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.chat-form input { flex: 1; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font: inherit; background: #fafbfd; }
+.chat-form button { border-radius: 10px; padding: 8px 16px; }
+.status { margin-top: 8px; color: var(--accent); }
+.status::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 6px; border: 2px solid var(--accent); border-top-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -1px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.welcome { padding: 28px 20px 8px; max-width: 640px; margin: 0 auto; }
+.welcome h2 { font-size: 22px; letter-spacing: -.02em; margin-bottom: 4px; }
+.welcome p { margin: 0 0 16px; }
+.cond-grid { list-style: none; padding: 0; margin: 0 0 18px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 1100px) { .cond-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.cond-grid li { border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; background: #fafbfd; }
+.cond-grid b { display: block; font-size: 13px; }
+.cond-grid span { font-size: 12px; color: var(--muted); }
+.examples { display: grid; gap: 6px; margin-top: 6px; }
+button.example { text-align: left; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; }
+button.example::before { content: "↗ "; color: var(--accent); }
+button.example:hover { border-color: var(--accent); background: var(--accent-soft); filter: none; }
+
+.cards { margin-top: 10px; display: grid; gap: 8px; white-space: normal; }
+.card { background: #fff; border: 1px solid var(--line); border-left: 4px solid var(--ok); border-radius: 10px; padding: 10px 12px; }
+.card.conditional { border-left-color: var(--warn); }
+.card.excluded { border-left-color: var(--bad); opacity: .9; }
+.card .head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.card .head button { white-space: nowrap; padding: 3px 10px; font-size: 13px; }
+.card .title { font-weight: 700; }
+.card ul { margin: 6px 0 0; padding-left: 0; list-style: none; font-size: 13px; }
+.card li { padding: 1px 0; }
+.chk.pass::before { content: "✔ "; color: var(--ok); }
+.chk.fail::before { content: "✘ "; color: var(--bad); }
+.chk.unknown::before { content: "? "; color: var(--warn); font-weight: 700; }
+.evidence { font-size: 12px; color: var(--muted); margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); }
+.badge { font-size: 12px; padding: 1px 8px; border-radius: 10px; background: #e9f7ef; color: #17603a; white-space: nowrap; font-weight: 600; }
+.card.conditional .badge { background: #fff4e5; color: #8a5a10; }
+.card.excluded .badge { background: #fdecec; color: #8a2c2c; }
+details { margin-top: 8px; }
+details summary { cursor: pointer; color: var(--muted); }
+
+/* ── 실행 과정 ── */
+.trace-col { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); padding: 14px 16px; max-height: calc(100vh - 130px); overflow-y: auto; position: sticky; top: 84px; }
+.conditions { font-size: 13px; margin-bottom: 10px; }
+.conditions span { display: inline-block; background: #f1f4f9; border-radius: 10px; padding: 1px 9px; margin: 2px 2px 2px 0; }
+.conditions span.changed { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.trace { list-style: none; padding-left: 0; margin: 0; font-size: 13px; }
+.trace.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); padding: 14px 16px; }
+.trace li { margin: 3px 0; padding-left: 14px; }
+.trace .step { font-weight: 700; margin-top: 12px; padding: 4px 10px; background: #f4f6fa; border-radius: 8px; }
+.trace .step:first-child { margin-top: 0; }
+.trace .tool.ok { color: #1c4d33; }
+.trace .tool.fail { color: var(--bad); }
+.trace .cache { color: var(--muted); }
+.trace .replan { color: var(--replan); font-weight: 600; background: #f5f0ff; border-radius: 8px; padding: 4px 10px; margin-top: 10px; }
+.trace .err { color: var(--bad); }
+.trace .ms { color: var(--muted); font-size: 12px; }
+.trace .ghost-step { padding: 9px 12px; margin: 0 0 6px; border: 1px dashed var(--line); border-radius: 10px; color: var(--muted); }
+.trace .ghost-step b { display: block; color: var(--text); font-weight: 600; }
+.trace .ghost-step span { font-size: 12px; }
+
+/* ── 지원 계획 ── */
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 860px) { .stats { grid-template-columns: 1fr 1fr; } }
+.stat { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); padding: 12px 16px; }
+.stat b { display: block; font-size: 24px; line-height: 1.2; }
+.stat span { color: var(--muted); font-size: 12px; }
+.stat.warn b { color: var(--warn); }
+.plan-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); padding: 14px 16px; }
+@media (max-width: 860px) { .plan-form { grid-template-columns: 1fr 1fr; } }
+.plan-form label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); font-weight: 600; }
+.plan-form label.wide { grid-column: span 2; }
+.plan-form input { font: inherit; font-weight: 400; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; color: var(--text); background: #fafbfd; }
+.form-actions { display: flex; gap: 6px; align-items: end; }
+#plan-posting { grid-column: 1 / -1; font-size: 12px; }
+table.plans { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); overflow: hidden; }
+table.plans th { background: #f7f8fb; font-size: 12px; color: var(--muted); font-weight: 700; }
+table.plans th, table.plans td { border-bottom: 1px solid var(--line); padding: 9px 12px; text-align: left; vertical-align: top; }
+table.plans tr:last-child td { border-bottom: 0; }
+table.plans td:last-child { white-space: nowrap; text-align: right; }
+table.plans td button { padding: 3px 9px; font-size: 13px; }
+table.plans tr.overlap td { background: #fffaf0; }
+.overlap-tag { color: var(--warn); font-size: 12px; }
+td .muted.done, td span.muted[title] { font-size: 12px; background: #e9f7ef; color: #17603a; padding: 2px 8px; border-radius: 999px; }
+
+/* ── 실행 로그 ── */
+.logs-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 16px; align-items: start; }
+.logs-head { display: flex; justify-content: space-between; align-items: center; }
+.logs-head h2 { margin: 0; }
+.log-list { list-style: none; padding: 0; margin: 8px 0; }
+.log-list li { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; margin-bottom: 6px; cursor: pointer; transition: border-color .12s; }
+.log-list li:hover { border-color: #c9d6f5; }
+.log-list li.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.log-list .meta { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 2px; }
+.log-list .meta button { padding: 1px 8px; font-size: 12px; }
+
+/* ── 달력 ── */
+.cal-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.cal-nav { display: flex; align-items: center; gap: 6px; }
+.cal-nav h2 { margin: 0 6px; font-size: 20px; min-width: 110px; text-align: center; letter-spacing: -.02em; }
+.cal-nav button { padding: 4px 11px; }
+.cal-filter { display: flex; gap: 6px; flex-wrap: wrap; }
+.cal-filter input, .cal-filter select { font: inherit; padding: 6px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); width: 150px; }
+.cal-legend { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin: 10px 0; font-size: 13px; }
+.cal-legend #cal-summary { margin-left: auto; }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 5px; vertical-align: 0; }
+.dot.deadline { background: #e5484d; }
+.dot.plan { background: var(--accent); }
+.dot.busy { background: #8b93a5; }
+.cal-layout { display: grid; grid-template-columns: minmax(0, 5fr) minmax(280px, 2fr); gap: 16px; align-items: start; }
+@media (max-width: 980px) { .cal-layout { grid-template-columns: 1fr; } }
+.cal-week, .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.cal-week { margin-bottom: 6px; font-size: 12px; font-weight: 700; color: var(--muted); text-align: center; }
+.cal-week .sat, .cal-cell.sat .num { color: #2f5fd0; }
+.cal-week .sun, .cal-cell.sun .num { color: #d23f3f; }
+.cal-grid.loading { opacity: .5; }
+.cal-cell { all: unset; box-sizing: border-box; display: block; min-height: 104px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 6px 7px; cursor: pointer; overflow: hidden; font-size: 12px; transition: border-color .12s, box-shadow .12s; }
+.cal-cell.empty { background: transparent; border-color: transparent; cursor: default; }
+.cal-cell:not(.empty):hover { border-color: #c9d6f5; }
+.cal-cell.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.cal-cell.past { background: #f7f8fb; }
+.cal-cell.past .ev { opacity: .55; }
+.cal-cell .num { display: inline-block; font-weight: 700; font-size: 13px; margin-bottom: 3px; }
+.cal-cell.today .num { background: var(--accent); color: #fff !important; border-radius: 999px; padding: 0 7px; }
+.ev { border-radius: 5px; padding: 1px 6px; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ev.deadline { background: #fdeceb; color: #a12a2e; }
+.ev.plan { background: var(--accent-soft); color: #1f469e; font-weight: 600; }
+.ev.busy { background: #eef0f4; color: #4d5567; }
+.ev.more { color: var(--muted); padding-left: 2px; }
+.cal-side { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); padding: 14px 16px; max-height: calc(100vh - 130px); overflow-y: auto; position: sticky; top: 84px; }
+.cal-side h3 { font-size: 13px; margin: 14px 0 6px; }
+.cal-side h3:first-child { margin-top: 0; }
+.cal-list { list-style: none; margin: 0; padding: 0; }
+.cal-list li { display: flex; justify-content: space-between; gap: 8px; align-items: start; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.cal-list li:last-child { border-bottom: 0; }
+.cal-list button { white-space: nowrap; padding: 2px 9px; font-size: 12px; }
+#cal-undated { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); }
+
+/* 달력 필터 */
+.layers { display: flex; gap: 6px; flex-wrap: wrap; }
+button.layer { background: var(--panel); color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: 13px; text-decoration: line-through; }
+button.layer .dot { opacity: .3; }
+button.layer.on { color: var(--text); border-color: #c9d6f5; background: var(--accent-soft); text-decoration: none; font-weight: 600; }
+button.layer.on .dot { opacity: 1; }
+.cal-grid.hide-deadline .ev.deadline, .cal-grid.hide-plan .ev.plan, .cal-grid.hide-plan .ev.more, .cal-grid.hide-busy .ev.busy { display: none; }
+form.cal-filter { display: flex; gap: 10px 12px; flex-wrap: wrap; align-items: end; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); padding: 12px 16px; margin-top: 12px; }
+form.cal-filter > label, form.cal-filter .field { display: flex; flex-direction: column; gap: 3px; font-size: 12px; font-weight: 600; color: var(--muted); }
+form.cal-filter input:not([type=checkbox]), form.cal-filter select { width: 140px; font-weight: 400; background: #fafbfd; }
+form.cal-filter input[name=prep_days] { width: 90px; }
+.checks { display: flex; gap: 10px; height: 34px; align-items: center; }
+.checks label { display: flex; align-items: center; gap: 4px; font-weight: 400; color: var(--text); font-size: 13px; cursor: pointer; }
+.cal-actions { margin-left: auto; display: flex; gap: 6px; }
+.cal-legend .conditions { margin: 0; }
+form.cal-filter .checks input { width: auto; padding: 0; margin: 0; }
+.cal-cell { min-height: 92px; }
+
+/* 이상 징후 (F3020) */
+.abadge { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 999px; vertical-align: 1px; }
+.abadge.ok { background: #e9f7ef; color: #17603a; }
+.abadge.warn { background: #f5f0ff; color: #6d28d9; }
+.abadge.unknown { background: #eef0f4; color: #4d5567; }
+.anomaly { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid #b6bdca; border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; font-size: 13px; }
+.anomaly.ok { border-left-color: var(--ok); }
+.anomaly.warn { border-left-color: var(--replan); }
+.anomaly ul { margin: 8px 0 0; padding-left: 18px; }
+.anomaly .diag { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.anomaly .diag p { margin: 4px 0 0; white-space: pre-wrap; }
+.err { color: var(--bad); }
+
+/* 근거 문서 (F3022) */
+.sources { white-space: normal; margin-top: 10px; }
+.sources ul { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 6px; }
+.sources .src { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 13px; }
+.sources .src.cited { border-left: 4px solid var(--accent); }
+.sources .badge { background: var(--accent-soft); color: var(--accent); }
+
+/* Planner·Worker (F3021) */
+#chat-mode { font: inherit; border: 1px solid var(--line); border-radius: 10px; padding: 0 8px; background: var(--panel); color: var(--text); }
+.trace .pw { color: #1f469e; }
+.trace .pw.llm { background: var(--accent-soft); border-radius: 8px; padding: 4px 10px; }
+
+/* ── 데모 전용 ── */
+.demo-bar{background:#0b1f4b;color:#e8eeff;padding:7px 24px;font-size:13px;line-height:1.5}
+.demo-bar summary{cursor:pointer;list-style:none;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.demo-bar summary::-webkit-details-marker{display:none}
+.demo-bar summary b{color:#fff;background:#e0115f;border-radius:6px;padding:1px 8px;font-size:12px}
+.demo-bar summary u{margin-left:auto;opacity:.8;white-space:nowrap}
+.demo-bar p{margin:6px 0 2px;max-width:900px;opacity:.92}
+.status{cursor:pointer}
+.scn-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:6px 0 10px}
+button.scn{text-align:left;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:block}
+button.scn:hover{border-color:var(--accent);background:var(--accent-soft);filter:none}
+button.scn b{display:block;font-size:14px}
+button.scn b i{font-style:normal;color:var(--accent);margin-right:6px}
+button.scn span{font-size:12px;color:var(--muted)}
+.tour{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:10px;font-size:12px;color:var(--muted)}
+.tour button{font-size:12px;padding:3px 10px;border-radius:999px;background:transparent;color:var(--accent);border-color:#c9d6f5}
+.tour button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.tour a{margin-left:auto;color:var(--accent);cursor:pointer;text-decoration:underline}
+.msg.watch{background:#fff8e6;border:1px solid #f3d19e;font-size:13px}
+.msg.watch b{color:#7a4b00;margin-right:6px}
+@media(min-width:861px){#trace{max-height:calc(100vh - 300px);overflow-y:auto}.messages{height:calc(100vh - 318px)}}
+.messages:has(#welcome) ~ #tour{display:none}
+@media(min-width:861px) and (max-width:1380px){.messages{height:calc(100vh - 376px)}#trace{max-height:calc(100vh - 356px)}}
+@media(min-width:601px){.tour{flex-wrap:nowrap;overflow-x:auto}.tour button,.tour span{flex:none}}
+.about{max-width:980px;margin:0 auto;display:grid;gap:14px}
+.about section{background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:18px 20px}
+.about h2{font-size:17px;margin-bottom:8px}
+.about h3{font-size:14px;margin:0 0 4px}
+.about p{margin:0 0 8px}
+.about ul{margin:0;padding-left:18px}
+.about li{margin:3px 0}
+.about .lead{font-size:20px;font-weight:700;letter-spacing:-.02em;line-height:1.35;margin-bottom:8px}
+.flow{display:flex;gap:6px;flex-wrap:wrap;align-items:stretch;margin:10px 0}
+.flow div{flex:1;min-width:110px;border:1px solid #c9d6f5;background:var(--accent-soft);border-radius:10px;padding:8px 10px;font-size:12px;color:var(--muted)}
+.flow div b{display:block;font-size:13px;color:var(--text)}
+.flow div.code{background:#f1faf4;border-color:#bfe3cd}
+.arch{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
+.arch div{border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:12px;color:var(--muted);background:#fafbfd}
+.arch div b{display:block;font-size:13px;color:var(--text);margin-bottom:2px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.kpis div{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.kpis b{display:block;font-size:22px;letter-spacing:-.02em}
+.kpis span{font-size:12px;color:var(--muted)}
+.about table{width:100%;border-collapse:collapse;font-size:13px}
+.about th,.about td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.about th{color:var(--muted);font-weight:600}
+.tags{display:flex;gap:6px;flex-wrap:wrap}
+.tags span{font-size:12px;background:#f1f4f9;border-radius:999px;padding:2px 10px}
+@media(max-width:600px){
+  main{padding:12px}.chat-layout>*{min-width:0}.welcome{padding:12px 4px}
+  .cond-grid{display:none}.scn-grid{grid-template-columns:1fr}
+  .chat-form{flex-wrap:wrap}.chat-form input{flex-basis:100%}
+  .messages{height:auto;max-height:70vh}header{position:static;padding:10px 12px}.demo-bar{padding:7px 12px}
+  .demo-bar summary u{margin-left:0}
+  .cal-cell .ev{font-size:0;line-height:0;height:6px;padding:0;margin-top:3px;border-radius:3px;min-height:0}
+  .cal-cell .ev b{font-size:0}
+  .arch,.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+</style>
+  </head>
+  <body>
+    <details class="demo-bar"><summary><b>데모</b><span>서버 없이 샘플 데이터(2026-11-20 기준)로 동작하는 화면 재현입니다. 실제 공고가 아닙니다.</span><u>자세히</u></summary>
+      <p>실제 앱의 화면 코드를 그대로 쓰고, 서버 응답만 브라우저 안에서 만듭니다. LLM·공고·길찾기 API는 부르지 않으며 요청 분석은 간단한 규칙으로 흉내 냅니다. 둘러보기 ①·②는 2026-11-20 실제 실행 기록을 재생합니다. 공공기관 공고와 수원역 통근 값은 그 실행 로그에서 가져왔고, 민간 공고(A~E사)·다른 출발지 값·일부 마감일·달력 일정은 시연용 예시입니다. 지원에 쓰지 마세요.</p></details>
+    <header>
+      <div class="brand">
+        <span class="logo">F</span>
+        <div>
+          <h1>핏플랜 <small>채용 지원 플래너</small></h1>
+          <p class="tagline">마감 · 통근 · 자격 · 내 일정을 확인해 어느 공고에 언제까지 무엇을 할지 정합니다</p>
+        </div>
+      </div>
+      <div id="chips" class="chips"></div>
+      <nav>
+        <button class="tab active" data-tab="chat">대화</button>
+        <button class="tab" data-tab="calendar">달력</button>
+        <button class="tab" data-tab="plans">지원 계획</button>
+        <button class="tab" data-tab="logs">실행 로그</button>
+        <button class="tab" data-tab="about">소개</button>
+      </nav>
+    </header>
+    <div id="banner" class="banner hidden"></div>
+
+    <main>
+      <!-- 대화 -->
+      <section id="tab-chat" class="tab-panel">
+        <div class="chat-layout">
+          <div class="chat-col">
+            <div id="messages" class="messages">
+              <div class="welcome" id="welcome">
+                <h2>어떤 공고를 찾고 있나요?</h2>
+                <p class="muted">조건을 한 문장으로 알려 주세요. 말하지 않은 조건은 채우지 않고, 확인하지 못한 값은 '확인 필요'로 남깁니다.</p>
+                <ul class="cond-grid">
+                  <li><b>지역 · 신입/경력</b><span>서울, 경기 · 신입</span></li>
+                  <li><b>고용형태 · 키워드</b><span>정규직 · 정보통신</span></li>
+                  <li><b>마감 기한</b><span>이번 달 안에</span></li>
+                  <li><b>통근</b><span>수원역에서 차로 60분 이내</span></li>
+                  <li><b>준비 기간 · 자격증</b><span>준비 4일 · 정보처리기사</span></li>
+                  <li><b>자소서 쓸 시간대</b><span>19:00-21:00 (달력과 대조)</span></li>
+                </ul>
+                <div class="muted small">둘러보기: 누르면 바로 실행됩니다. 직접 입력해도 됩니다 (<a data-goto="about" style="color:var(--accent);cursor:pointer;text-decoration:underline">프로젝트 소개</a>)</div>
+                <div class="scn-grid"><button type="button" class="scn" data-scn="0"><b><i>①</i>한 번에 충족</b><span>조건 한 문장으로 추천과 제외 사유까지</span></button><button type="button" class="scn" data-scn="1"><b><i>②</i>재계획 3회와 경고</b><span>결과가 0건이면 조건을 풀고 다음 후보로</span></button><button type="button" class="scn" data-scn="2"><b><i>③</i>Worker가 인자를 고쳐 재시도</b><span>Planner·Worker 구조, 실패한 Tool만 다시</span></button><button type="button" class="scn" data-scn="3"><b><i>④</i>내 달력과 대조</b><span>자소서 쓸 시간대가 비는 날로 시작일 역산</span></button><button type="button" class="scn" data-scn="4"><b><i>⑤</i>Tool 실패 처리</b><span>못 찾은 값은 지어내지 않고 '확인 필요'</span></button><button type="button" class="scn" data-scn="5"><b><i>⑥</i>기술 질문 (RAG)</b><span>근거 문서와 출처를 붙여 답함</span></button></div>
+              </div>
+            </div>
+            <form id="chat-form" class="chat-form">
+              <input id="chat-input" autocomplete="off" placeholder="요청을 입력하세요" maxlength="1000" />
+              <button id="chat-send" type="submit">보내기</button>
+              <select id="chat-mode" title="Agent 구조 (심화 F3021)">
+                <option value="single">단일 Agent</option>
+                <option value="pw">Planner·Worker</option>
+              </select>
+              <button id="chat-new" type="button" class="ghost" title="조건을 비우고 새 대화">새 대화</button>
+            </form>
+            <div id="status" class="status hidden"></div>
+            <div id="tour" class="tour"><span>둘러보기</span><button type="button" data-scn="0" title="한 번에 충족">① 한 번에 충족</button><button type="button" data-scn="1" title="재계획 3회와 경고">② 재계획 3회와 경고</button><button type="button" data-scn="2" title="Worker가 인자를 고쳐 재시도">③ Worker가 인자를 고쳐 재시도</button><button type="button" data-scn="3" title="내 달력과 대조">④ 내 달력과 대조</button><button type="button" data-scn="4" title="Tool 실패 처리">⑤ Tool 실패 처리</button><button type="button" data-scn="5" title="기술 질문 (RAG)">⑥ 기술 질문 (RAG)</button></div>
+          </div>
+          <aside class="trace-col">
+            <h2>실행 과정</h2>
+            <div id="conditions" class="conditions"></div>
+            <ol id="trace" class="trace">
+              <li class="ghost-step"><b>① 요청 분석</b><span>의도와 조건을 뽑습니다 (LLM)</span></li>
+              <li class="ghost-step"><b>② 작업 계획</b><span>부를 Tool과 순서를 정합니다</span></li>
+              <li class="ghost-step"><b>③ Tool 실행</b><span>공고 검색 · 상세 · 통근 · 달력</span></li>
+              <li class="ghost-step"><b>④ 제약 판단</b><span>규칙으로 계산, 0건이면 재계획(최대 3회)</span></li>
+              <li class="ghost-step"><b>⑤ 응답 생성</b><span>추천 · 확인 필요 · 제외 사유</span></li>
+            </ol>
+          </aside>
+        </div>
+      </section>
+
+      <!-- 달력: 공고 마감일 · 지원 계획 · 달력 일정 -->
+      <section id="tab-calendar" class="tab-panel hidden">
+        <div class="cal-bar">
+          <div class="cal-nav">
+            <button id="cal-prev" class="ghost" aria-label="이전 달">‹</button>
+            <h2 id="cal-title"></h2>
+            <button id="cal-next" class="ghost" aria-label="다음 달">›</button>
+            <button id="cal-today" class="ghost">오늘</button>
+          </div>
+          <div class="layers" id="cal-layers">
+            <button type="button" class="layer on" data-layer="deadline"><i class="dot deadline"></i>공고 마감</button>
+            <button type="button" class="layer on" data-layer="plan"><i class="dot plan"></i>지원 계획</button>
+            <button type="button" class="layer on" data-layer="busy"><i class="dot busy"></i>달력 일정</button>
+          </div>
+        </div>
+        <form id="cal-filter" class="cal-filter">
+          <label>지역<select name="region"><option value="">전체</option></select></label>
+          <label>신입·경력<select name="recruit_type"><option value="">전체</option><option>신입</option><option>경력</option></select></label>
+          <label>직무(NCS)<select name="ncs"><option value="">전체</option></select></label>
+          <label>키워드<input name="keyword" placeholder="기관·제목" /></label>
+          <label>준비 일수<input name="prep_days" type="number" min="1" max="60" placeholder="예: 4" title="오늘부터 마감까지 이 일수가 안 되는 공고는 뺍니다" /></label>
+          <label>계획<select name="plan"><option value="">전체</option><option value="with">계획 세운 공고</option><option value="without">계획 없는 공고</option></select></label>
+          <div class="field">고용형태
+            <div class="checks">
+              <label><input type="checkbox" name="employment" value="fulltime" />정규직</label>
+              <label><input type="checkbox" name="employment" value="contract" />계약직</label>
+              <label><input type="checkbox" name="employment" value="intern" />인턴</label>
+            </div>
+          </div>
+          <div class="cal-actions">
+            <button type="button" id="cal-from-chat" class="ghost" title="대화 탭에서 말한 조건을 가져옵니다">대화 조건 불러오기</button>
+            <button type="button" id="cal-reset" class="ghost">초기화</button>
+          </div>
+        </form>
+        <div class="cal-legend">
+          <div id="cal-active" class="conditions"></div>
+          <span id="cal-summary" class="muted"></span>
+        </div>
+        <div id="cal-error" class="notice warn hidden"></div>
+        <div class="cal-layout">
+          <div>
+            <div class="cal-week"><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span class="sat">토</span><span class="sun">일</span></div>
+            <div id="cal-grid" class="cal-grid"></div>
+            <p class="muted small">날짜는 공고 데이터의 접수 마감일만 표시합니다. 서류·면접 같은 전형 날짜는 데이터에 없어 표시하지 않습니다.</p>
+          </div>
+          <aside class="cal-side">
+            <h2 id="cal-day-title">날짜를 고르세요</h2>
+            <div id="cal-day" class="cal-day"><p class="muted">날짜 칸을 누르면 그날 마감하는 공고와 계획, 일정이 표시됩니다.</p></div>
+            <details id="cal-undated" class="hidden"><summary></summary><ul class="cal-list"></ul></details>
+          </aside>
+        </div>
+      </section>
+
+      <!-- 지원 계획 -->
+      <section id="tab-plans" class="tab-panel hidden">
+        <div id="plan-stats" class="stats"></div>
+        <h2 class="section-title">계획 추가 · 수정</h2>
+        <form id="plan-form" class="plan-form">
+          <input type="hidden" name="plan_id" />
+          <input type="hidden" name="posting_key" />
+          <input type="hidden" name="company" />
+          <input type="hidden" name="posting_title" />
+          <input type="hidden" name="deadline_at" />
+          <input type="hidden" name="url" />
+          <label>제목 <input name="title" required maxlength="200" placeholder="예: 한국전력공사 자소서 작성" /></label>
+          <label>날짜 <input name="plan_date" type="date" required /></label>
+          <label>시작 <input name="start_time" type="time" required /></label>
+          <label>종료 <input name="end_time" type="time" required /></label>
+          <label>할 일 <input name="task" placeholder="예: 자소서 초안" /></label>
+          <label class="wide">메모 <input name="memo" /></label>
+          <div class="form-actions">
+            <button type="submit" id="plan-submit">저장</button>
+            <button type="button" id="plan-cancel" class="ghost hidden">수정 취소</button>
+          </div>
+          <div id="plan-posting" class="muted"></div>
+        </form>
+        <div id="plan-msg" class="notice hidden"></div>
+        <h2 class="section-title">저장한 계획</h2>
+        <table class="plans">
+          <thead>
+            <tr><th>날짜</th><th>시간</th><th>제목</th><th>공고</th><th>마감</th><th>생성</th><th></th></tr>
+          </thead>
+          <tbody id="plan-list"></tbody>
+        </table>
+      </section>
+
+      <!-- 실행 로그 -->
+      <section id="tab-logs" class="tab-panel hidden">
+        <div class="logs-layout">
+          <div>
+            <div class="logs-head"><h2>요청별 실행 기록</h2><button id="logs-refresh" class="ghost">새로고침</button></div>
+            <p class="muted small">요청 1건이 세션 1개입니다. 기록은 조회·삭제만 되고 수정은 없습니다.</p>
+            <ul id="log-list" class="log-list"></ul>
+          </div>
+          <div>
+            <h2 id="log-title">세션을 고르세요</h2>
+            <div id="log-anomaly" class="hidden"></div>
+            <ol id="log-detail" class="trace panel"><li class="muted">왼쪽에서 세션을 고르면 단계와 Tool 호출이 실행 순서대로 표시됩니다.</li></ol>
+          </div>
+        </div>
+      </section>
+      <!-- 소개 (데모 전용) -->
+      <section id="tab-about" class="tab-panel hidden">
+        <div class="about">
+          <section>
+            <p class="lead">조건을 한 문장으로 말하면, 마감·통근·자격·내 일정을 확인해 어느 공고에 언제까지 무엇을 할지 정해 주는 Agent 기반 채용 지원 플래너</p>
+            <p class="muted">SSAFY AI 코어 프로젝트 3회차(2026-11-18 ~ 11-20, 3일). FastAPI 서버 위에서 LangGraph로 짠 메인 Agent가 외부 API Tool을 부르고, 로깅 Agent가 실행을 지켜봅니다.</p>
+            <div class="tags"><span>Python 3.13</span><span>FastAPI</span><span>LangGraph</span><span>SQLite</span><span>GMS LLM (gpt-6-luna)</span><span>text-embedding-3-small</span><span>잡알리오 API</span><span>Greenhouse</span><span>카카오 로컬·모빌리티</span><span>Vanilla JS</span></div>
+          </section>
+          <section>
+            <h2>Agent 흐름</h2>
+            <p class="muted">파란 칸은 LLM이 맡고, 초록 칸은 코드 규칙이 맡습니다. 판단이 0건이면 계획으로 돌아가 최대 3회 재계획합니다.</p>
+            <div class="flow">
+              <div><b>① 요청 분석</b>의도와 조건 추출 (LLM)</div>
+              <div class="code"><b>② 작업 계획</b>부를 Tool과 순서</div>
+              <div class="code"><b>③ Tool 실행</b>같은 입력은 캐시 재사용</div>
+              <div class="code"><b>④ 제약 판단</b>통과·불충족·확인 불가를 계산</div>
+              <div><b>⑤ 응답 생성</b>판단 결과를 문장으로 (LLM)</div>
+            </div>
+            <div class="arch">
+              <div><b>Tool 6종</b>공고 검색 · 공고 상세 · 통근 시간 · 달력 조회 · 달력 등록 · 기술 문서 검색(RAG)</div>
+              <div><b>로깅 Agent</b>이벤트를 구독해 SQLite에 기록. 구독을 끊어도 메인 Agent는 그대로 동작</div>
+              <div><b>이상 징후 판정</b>계획 불일치 · 반복 호출 · 과다 재계획 · Tool 실패 연속을 규칙으로 판정, 경고일 때만 LLM이 원인 진단</div>
+              <div><b>Planner·Worker</b>Planner가 작업 목록과 고정 인자를 정하고, Worker는 실패한 Tool의 고칠 수 있는 인자만 고쳐 재시도</div>
+              <div><b>지원 계획</b>작업 블록 저장·수정·삭제, 같은 날 시간 겹침 알림, 달력 등록</div>
+              <div><b>화면</b>대화 · 달력 · 지원 계획 · 실행 로그 (이 데모가 그 화면입니다)</div>
+            </div>
+          </section>
+          <section>
+            <h2>설계에서 지킨 것</h2>
+            <ul>
+              <li><b>지어내지 않는다.</b> 외부 API로 확인하지 못한 값은 '확인 필요'로 남깁니다. 민간 공고는 데이터에 마감일이 없어 '마감 미확인'과 목표 제출일로 답하고, 서류·면접 같은 전형 날짜는 만들지 않습니다.</li>
+              <li><b>계산은 코드가 한다.</b> 적합성 판단과 재계획은 규칙이고, LLM은 조건 추출과 문장 작성만 맡습니다. 그래서 가장 싼 모델로도 판단 결과가 같았습니다.</li>
+              <li><b>멈출 줄 안다.</b> 재계획은 3회가 상한이고, 이미 받은 Tool 결과는 다시 부르지 않습니다. Tool 하나가 실패해도 판단과 응답까지 진행합니다.</li>
+              <li><b>기록은 고치지 않는다.</b> 실행 로그 API에는 조회와 삭제만 있고 수정이 없습니다. 키 값은 상태 API와 화면 어디에도 내보내지 않습니다.</li>
+            </ul>
+          </section>
+          <section>
+            <h2>검증 수치</h2>
+            <div class="kpis">
+              <div><b>133건</b><span>자동 테스트 통과 (파일 6개)</span></div>
+              <div><b>24 · 0 · 2</b><span>명세 점검 통과 · 실패 · 미확인</span></div>
+              <div><b>2.2 ~ 13.6초</b><span>대표 요청 처리 시간 (실제 API)</span></div>
+              <div><b>9 / 9</b><span>gpt-6-luna 조건 추출 정확 (요청 10종 비교)</span></div>
+            </div>
+            <p class="muted small" style="margin-top:8px">2026-11-20 저장소의 검증 문서(docs/verification.md) 기준입니다. 미확인 2건은 브라우저에서 직접 봐야 하는 화면 항목과 처리 시간 항목이고, 모델 비교는 모델당 1회 실행입니다.</p>
+          </section>
+          <section>
+            <h2>이 데모와 실제 앱의 차이</h2>
+            <table>
+              <tr><th></th><th>실제 앱</th><th>이 데모</th></tr>
+              <tr><td>화면</td><td>frontend의 HTML·CSS·JS</td><td>같은 코드 그대로 (둘러보기, 소개 탭, 단계별 재생만 추가)</td></tr>
+              <tr><td>요청 분석·문장</td><td>GMS LLM</td><td>간단한 규칙. 둘러보기 ①·②는 실제 실행 기록 재생</td></tr>
+              <tr><td>공고·통근</td><td>잡알리오 · Greenhouse · 카카오 API 실호출</td><td>샘플 18건. 공공기관과 수원역 통근 값은 실제 로그, 나머지는 예시</td></tr>
+              <tr><td>제약 판단·이상 징후 판정</td><td>Python 규칙</td><td>같은 규칙을 JavaScript로 옮김</td></tr>
+              <tr><td>달력</td><td>달력 Tool (구현체 교체 방식)</td><td>브라우저 안의 예시 일정. 외부 달력에 연결하지 않음</td></tr>
+              <tr><td>저장</td><td>SQLite</td><td>메모리. 새로고침하면 처음 상태로</td></tr>
+            </table>
+          </section>
+        </div>
+      </section>
+
+    </main>
+
+    <script>
+// ── 데모 모드: 서버 대신 브라우저 안에서 응답을 만든다 ──
+// 실제 앱(app.js)은 그대로 두고 fetch만 가로챈다. LLM·공고·길찾기·달력 API를 부르지 않는다.
+(() => {
+  // 기준 날짜를 2026-11-20(실제 실행 로그를 남긴 날)로 고정한다
+  const RealDate = Date;
+  const SHIFT = new RealDate(2026, 10, 20, 15, 10, 0).getTime() - RealDate.now();
+  class DemoDate extends RealDate {
+    constructor(...a) { if (a.length === 0) super(RealDate.now() + SHIFT); else super(...a); }
+    static now() { return RealDate.now() + SHIFT; }
+  }
+  window.Date = DemoDate;
+  window.confirm = () => true; // 미리보기 창에서 confirm이 막혀 있어 삭제 확인을 생략
+  window.alert = (m) => console.warn(m);
+
+  const TODAY = "2026-11-20";
+  const dayN = (iso) => Math.round((new RealDate(iso + "T00:00:00") - new RealDate(TODAY + "T00:00:00")) / 864e5);
+  const addDays = (iso, n) => { const d = new RealDate(iso + "T00:00:00"); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const rid = () => Math.random().toString(16).slice(2, 14).padEnd(12, "0");
+  let clock = new RealDate(2026, 10, 20, 15, 10, 0).getTime();
+  const ts = (ms = 0) => { clock += ms; const d = new RealDate(clock); const p = (n, w = 2) => String(n).padStart(w, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(d.getMilliseconds(), 3)}`; };
+  const nowIso = () => ts(0).slice(0, 19);
+
+  // ── 샘플 공고: 공공(잡알리오)은 11/20 실제 실행 로그에 나온 기관·통근 값, 민간(Greenhouse)은 화면 시연용 예시 ──
+  // commute: 출발지별 [분, km, 카카오가 찾은 도착지]. 수원역 값은 실행 로그 그대로, 나머지 출발지는 시연용 추정값
+  const P = [
+    { k: "de193ddf01830d12", sid: "jobalio", pid: "306815", co: "해양수산과학기술진흥원", t: "2026년도 제4차 신규직원(개방형직위 및 청년인턴) 채용 공고", exp: "new", emp: ["fulltime", "intern"], loc: ["서울"], dl: "2026-11-25", ncs: ["연구", "경영·회계·사무"],
+      c: { 수원역: [43, 30.4], 서울역: [27, 12.1], 강남역: [16, 6.2], 판교역: [21, 11.8] }, q: "학력·전공 제한 없음. 우대: 정보처리기사 등 직무 관련 자격증 보유자 가점" },
+    { k: "b079dc323eacff24", sid: "jobalio", pid: "306748", co: "한국의료기기안전정보원", t: "2026년 제5차 한국의료기기안전정보원 직원(기간제 근로자) 채용공고", exp: "new_or_experienced", emp: ["contract"], loc: ["서울"], dl: "2026-11-24", ncs: ["보건·의료", "경영·회계·사무"],
+      c: { 수원역: [60, 35.4], 서울역: [24, 9.8], 강남역: [22, 8.0], 판교역: [33, 19.5] }, q: "학력 제한 없음. 우대: 컴퓨터활용능력, 정보처리기사" },
+    { k: "a0c3b9b025a0a584", sid: "jobalio", pid: "306906", co: "해양환경공단", t: "2026년 하반기 해양환경공단 직원 채용 공고(보훈특별채용)", exp: "new_or_experienced", emp: ["fulltime"], loc: ["서울", "부산"], dl: "2026-11-25", ncs: ["환경·에너지·안전"],
+      c: { 수원역: [59, 39.6, "해양환경공단 본사"], 서울역: [22, 8.7, "해양환경공단 본사"], 강남역: [30, 12.4, "해양환경공단 본사"], 판교역: [38, 22.0, "해양환경공단 본사"] }, q: "취업지원대상자. 관련 자격 우대" },
+    { k: "fcc02460bc4627a0", sid: "jobalio", pid: "306816", co: "한국도로교통공단", t: "2026년도 4분기 실무직 및 기간제근로자 채용공고", exp: "new_or_experienced", emp: ["contract"], loc: ["서울", "경기", "강원"], dl: "2026-11-25", ncs: ["운전·운송", "경영·회계·사무"],
+      c: { 수원역: [33, 14.8, "한국도로교통공단 용인운전면허시험장"], 서울역: [58, 44.0, "한국도로교통공단 용인운전면허시험장"], 강남역: [47, 36.1, "한국도로교통공단 용인운전면허시험장"], 판교역: [31, 24.6, "한국도로교통공단 용인운전면허시험장"] }, q: "운전면허 보유. 우대: 정보처리기능사 이상" },
+    { k: "187e6a78c5ce365a", sid: "jobalio", pid: "307163", co: "(재)우체국물류지원단", t: "2026년도 제3차 제한경쟁채용(기간제, 장애인) 공고", exp: "new_or_experienced", emp: ["contract"], loc: ["서울", "경기"], dl: "2026-11-25", ncs: ["운전·운송"],
+      c: null, fix: { name: "우체국물류지원단", 수원역: [52, 38.0], 서울역: [35, 17.3], 강남역: [28, 13.0], 판교역: [24, 12.9] }, q: "장애인복지법에 따른 등록 장애인" },
+    { k: "12709967a542da2d", sid: "jobalio", pid: "307001", co: "한국조세재정연구원", t: "2026년도 제6차 위촉직 직원모집", exp: "new_or_experienced", emp: ["fulltime", "contract"], loc: ["세종", "서울"], dl: "2026-11-27", ncs: ["연구"],
+      c: { 수원역: [105, 111.1], 서울역: [118, 130.4], 강남역: [112, 124.0], 판교역: [101, 113.2] }, q: "관련 분야 학사 이상" },
+    { k: "09089e0fdf378de0", sid: "jobalio", pid: "307086", co: "대한적십자사", t: "서울적십자병원 간호사 채용 공고", exp: "new_or_experienced", emp: ["fulltime"], loc: ["서울"], dl: "2026-11-27", ncs: ["보건·의료"],
+      c: { 수원역: [96, 105.7, "대한적십자사 혈액관리본부"], 서울역: [84, 96.0, "대한적십자사 혈액관리본부"], 강남역: [88, 99.2, "대한적십자사 혈액관리본부"], 판교역: [86, 97.5, "대한적십자사 혈액관리본부"] }, q: "간호사 면허 소지자" },
+    { k: "3e14d9fc928cf0b5", sid: "jobalio", pid: "307026", co: "국립중앙의료원", t: "2026년 국립중앙의료원 직원 채용 공고", exp: "new_or_experienced", emp: ["contract"], loc: ["서울"], dl: "2026-11-28", ncs: ["보건·의료", "정보통신"],
+      c: { 수원역: [82, 41.7], 서울역: [12, 2.9], 강남역: [31, 11.5], 판교역: [44, 25.1] }, q: "우대: 정보처리기사, 전산 관련 경력" },
+    { k: "e8ff25720aeca146", sid: "jobalio", pid: "306847", co: "서울대학교병원", t: "서울대학교병원 직원 채용 공고", exp: "new_or_experienced", emp: ["fulltime"], loc: ["서울"], dl: "2026-11-29", ncs: ["보건·의료", "정보통신"],
+      c: { 수원역: [87, 45.3], 서울역: [16, 4.1], 강남역: [35, 12.9], 판교역: [47, 26.0] }, q: "우대: 정보처리기사, 의료정보 관련 자격" },
+    { k: "c9e7b4ebed703f9f", sid: "jobalio", pid: "306841", co: "한국건강가정진흥원", t: "한국건강가정진흥원 직원 채용 공고", exp: "new", emp: ["contract", "intern"], loc: ["서울"], dl: "2026-11-30", ncs: ["사회복지·종교"],
+      c: { 수원역: [74, 42.2], 서울역: [18, 5.3], 강남역: [29, 10.6], 판교역: [41, 23.4] }, q: "학력 제한 없음" },
+    { k: "545605eb9abe378d", sid: "jobalio", pid: "306791", co: "한국산업은행", t: "한국산업은행 채용 공고", exp: "new_or_experienced", emp: ["fulltime"], loc: ["서울"], dl: "2026-12-02", ncs: ["금융·보험", "정보통신"],
+      c: { 수원역: [79, 38.5, "한국산업은행 본점"], 서울역: [19, 6.0, "한국산업은행 본점"], 강남역: [27, 13.2, "한국산업은행 본점"], 판교역: [36, 23.8, "한국산업은행 본점"] }, q: "우대: 정보처리기사, 데이터분석 관련 자격" },
+    { k: "6457de832d61892a", sid: "jobalio", pid: "306900", co: "공무원연금공단", t: "공무원연금공단 직원 채용 공고", exp: "new", emp: ["fulltime"], loc: ["서울", "제주"], dl: "2026-12-03", ncs: ["경영·회계·사무"],
+      c: { 수원역: [174, 236.8, "남원상록GC"], 서울역: [190, 255.0, "남원상록GC"], 강남역: [182, 248.2, "남원상록GC"], 판교역: [176, 240.1, "남원상록GC"] }, q: "학력·전공 제한 없음" },
+    { k: "6b113ab8e99ec9be", sid: "jobalio", pid: "306799", co: "국립중앙의료원", t: "국립중앙의료원 전산직 채용 공고", exp: "new_or_experienced", emp: ["fulltime"], loc: ["서울"], dl: "2026-12-07", ncs: ["정보통신"],
+      c: { 수원역: [82, 41.7], 서울역: [12, 2.9], 강남역: [31, 11.5], 판교역: [44, 25.1] }, q: "정보처리기사 소지자 우대" },
+    // 민간: Greenhouse는 마감일 필드가 없다 → '마감 미확인' + 목표 제출일
+    { k: "9a1c0f2e7b3d4c51", sid: "greenhouse", pid: "gh-coupang", co: "민간 A사", t: "Backend Engineer (New Grad)", exp: "new", emp: ["fulltime"], loc: ["서울"], dl: null, ncs: ["정보통신"],
+      c: { 수원역: [48, 33.0], 서울역: [34, 13.6], 강남역: [21, 8.4], 판교역: [24, 13.5] }, q: "Java/Kotlin, Spring. 우대: Kubernetes, 분산 시스템" },
+    { k: "4f2b8d61c0e97a33", sid: "greenhouse", pid: "gh-daangn", co: "민간 B사", t: "Software Engineer, Server (신입)", exp: "new", emp: ["fulltime"], loc: ["서울"], dl: null, ncs: ["정보통신"],
+      c: { 수원역: [45, 31.2], 서울역: [26, 9.9], 강남역: [12, 3.8], 판교역: [20, 12.0] }, q: "Go 또는 Kotlin. 우대: Kafka, Kubernetes" },
+    { k: "7d5e3a90b1c2f846", sid: "greenhouse", pid: "gh-krafton", co: "민간 C사", t: "AI Engineer Intern", exp: "new", emp: ["intern"], loc: ["서울"], dl: null, ncs: ["정보통신"],
+      c: { 수원역: [41, 29.0], 서울역: [24, 9.1], 강남역: [6, 1.2], 판교역: [19, 11.3] }, q: "Python, PyTorch. 우대: LangChain, RAG 경험" },
+    { k: "2c8e6f14a7b05d92", sid: "greenhouse", pid: "gh-moloco", co: "민간 D사", t: "Software Engineer, New Grad", exp: "new", emp: ["fulltime"], loc: ["서울"], dl: null, ncs: ["정보통신"],
+      c: { 수원역: [42, 29.6], 서울역: [25, 9.4], 강남역: [8, 1.9], 판교역: [19, 11.6] }, q: "Go, Python. 우대: Kubernetes, 대용량 데이터 처리" },
+    { k: "e05b7c3d9f1a2864", sid: "greenhouse", pid: "gh-sendbird", co: "민간 E사", t: "Junior Frontend Engineer", exp: "new", emp: ["fulltime"], loc: ["서울"], dl: null, ncs: ["정보통신"],
+      c: { 수원역: [41, 28.8], 서울역: [24, 9.0], 강남역: [7, 1.5], 판교역: [19, 11.0] }, q: "TypeScript, React. 우대: Next.js" },
+  ].map((p) => ({ posting_key: p.k, source_id: p.sid, source_posting_id: p.pid, title: p.t, company_name_raw: p.co, experience_level: p.exp, employment_types: p.emp, locations: p.loc, deadline_at: p.dl, url: null, ncs: p.ncs, _c: p.c, _fix: p.fix, _q: p.q }));
+
+  const ORIGINS = ["수원역", "서울역", "강남역", "판교역"];
+  const EMP_KO = { fulltime: "정규직", contract: "계약직", intern: "인턴" };
+  // 시연용 로컬 달력의 바쁜 시간 (Google 달력 아님)
+  const BUSY = [
+    ["2026-11-20", "19:00", "21:30"], ["2026-11-21", "14:00", "18:00"], ["2026-11-22", "18:30", "22:00"],
+    ["2026-11-24", "19:30", "21:00"], ["2026-11-26", "09:00", "18:00"], ["2026-12-01", "19:00", "22:00"], ["2026-12-04", "13:00", "15:00"],
+  ];
+
+  // ── RAG 근거 문서: 저장소 rag/intros.json(한국어 위키백과 도입부)에서 발췌 ──
+  const KB = {"쿠버네티스": "쿠버네티스(Kubernetes, 쿠베르네테스, \"K8s\")는 오픈 소스 컨테이너 오케스트레이션 시스템으로, 소프트웨어 전개, 확장 및 관리를 자동화한다. 구글에서 처음 설계했으며, 현재는 전 세계 기여자 커뮤니티에서 유지보수하며, 상표는 클라우드 네이티브 컴퓨팅 재단이 소유한다.\n쿠버네티스라는 이름은 그리스어의 κυβερνήτης (kubernḗtēs)에서 유래했으며, '지사', '키잡이' 또는 '파일럿'을 의미한다. 쿠버네티스는 K와 s 사이의 여덟 글자를 세어 K8s로 종종 약칭한다 (누메로님).\n쿠버네티스는 하나 이상의 컴퓨터(가상 머신 또는 베어 머신)를 클러스터로 묶어 컨테이너에서 워크로드를 실행할 수 있게 한다. 이는 containerd 및 CRI-O와 같은 다양한 컨테이너 런타임과 함께 작동한다. 모든 크기와 스타일의 워크로드를 실행하고 관리하는 데 적합하여 클라우드 및 데이터 센터에서 널리 채택되었다. 이 플랫폼은 독립 소프트웨어 공급업체(ISV)와 모든 주요 공용 클라우드 공급업체의 호스팅 클라우드 서비스 형태로 여러 배포판이 존재한다.\n이 소프트웨어는 컨트롤 플레인과 실제 애플리케이션이 실행되는 노드로 구성된다. 또한 REST 기반 API와 상호 작용하는 데 사용할 수 있는 kubeadm 및 kubectl과 같은 도구를 포함한다.", "도커 (소프트웨어)": "도커(Docker)는 운영체제 수준 가상화를 사용하여 컨테이너라고 불리는 패키지로 소프트웨어를 전달하는 일련의 서비스형 제품군이다. 도커는 경량 컨테이너 내에서 애플리케이션의 배포를 자동화하여, 서로 다른 컴퓨팅 환경에서도 일관되게 실행될 수 있도록 지원한다.\n이러한 컨테이너를 실행하고 관리하는 핵심 소프트웨어를 도커 엔진(Docker Engine)이라고 한다. 도커는 2013년에 처음 출시되었으며 도커사(Docker, Inc.)에 의해 지속적으로 개발되고 있다. 이 플랫폼은 무료 및 유료 계층을 모두 포함한다.", "Kubeflow": "Kubeflow는 기계 학습 파이프라인을 사용하여 쿠버네티스에서 실행 중인 복잡한 워크플로의 오케스트레이션을 실행하기 위해 활성화하도록 설계된 자유, 오픈 소스 기계 학습 플랫폼이다. (예: 데이터 처리를 한 다음 텐서플로나 PyTorch를 사용하여 모델을 트레이닝시킨 다음 텐서플로 서빙 또는 셀돈으로 디플로이)", "파이썬": "파이썬(영어: Python)은 1991년 네덜란드계 소프트웨어 엔지니어인 귀도 반 로섬이 발표한 고급 프로그래밍 언어로, '인터프리터를 사용하는 객체지향 언어'이자 플랫폼에 독립적인, 동적 타이핑(dynamically typed) 대화형 언어다. 파이썬이라는 이름은 귀도가 좋아하는 코미디인〈Monty Python's Flying Circus〉에서 따온 것이다. 이름에서 고대신화에 나오는 커다란 뱀을 연상하겠지만 이와는 무관하다. 다만 로고에는 뱀 두마리가 형상화되어 있다. 간결하고 읽기 쉬운 문법이 특징인 프로그래밍 언어로 데이터 분석, 웹 개발, 인공지능 등 다양한 분야에서 활용된다.\n파이썬은 비영리 파이썬 소프트웨어 재단이 관리하는 개방형, 공동체 기반 개발 모델이 있다.\n가독성이 높고 표현력이 풍부한 문법이 특징인 프로그래밍 언어로, 적은 양의 코드로 효율적인 구현이 가능하여 데이터 분석, 웹 개발, 인공지능 등 다양한 분야에서 활용된다.\n파이썬 인터프리터와 방대한 표준 라이브러리는 주요 플랫폼에서 소스 또는 바이너리 형태로 자유롭게 제공된다.\n2026년 3월 발표된 TIOBE 프로그래밍 언어 인기 지수에서 파이썬은 21.25 %의 점수로 1위를 차지하였다.\n파이썬은 다중 패러다임 프로그래밍 언어로, 객체 지향 프로그래밍과 구조적 프로그래밍을 완전히 지원하며, 많은 기능들이 함수형 프로그래밍과 관점 지향 프로그래밍(메타프로그래밍", "리액트 (소프트웨어)": "리액트(React, React.js 또는 ReactJS)는 자유-오픈 소스 프론트엔드 자바스크립트 라이브러리로, 컴포넌트 기반의 사용자 인터페이스를 \"원활하게\" 구축하는 것을 목표로 한다. 이 라이브러리는 메타 (이전 페이스북)와 개별 개발자 및 기업 커뮤니티에 의해 유지보수된다. 스택 오버플로 개발자 설문조사에 따르면, 리액트는 가장 일반적으로 사용되는 웹 기술 중 하나이다.\n리액트는 싱글 페이지, 모바일 또는 서버 렌더링 애플리케이션을 Next.js 및 리액트 라우터(React Router)와 같은 프레임워크와 함께 개발하는 데 사용될 수 있다. 리액트는 사용자 인터페이스와 DOM에 컴포넌트를 렌더링하는 것에만 관여하기 때문에, 리액트 애플리케이션은 종종 라우팅 및 기타 클라이언트 측 기능에 라이브러리에 의존한다. 리액트의 주요 장점은 페이지의 변경된 부분만 다시 렌더링하여, 변경되지 않은 DOM 요소의 불필요한 재렌더링을 피한다는 점이다. 리액트는 모든 웹사이트의 약 6%에서 사용되는 것으로 추정된다.", "아파치 카프카": "아파치 카프카(Apache Kafka)는 아파치 소프트웨어 재단이 스칼라로 개발한 오픈 소스 메시지 브로커 프로젝트이다. 이 프로젝트는 실시간 데이터 피드를 관리하기 위해 통일된, 높은 처리량, 낮은 지연시간을 지닌 플랫폼을 제공하는 것이 목표이다. 요컨대 분산 트랜잭션 로그로 구성된, 상당히 확장 가능한 pub/sub 메시지 큐로 정의할 수 있으며, 스트리밍 데이터를 처리하기 위한 기업 인프라를 위한 고부가 가치 기능이다.\n디자인은 트랜잭션 로그에 많은 영향을 받았다.", "스프링 프레임워크": "스프링 프레임워크(영어: Spring Framework)는 자바 플랫폼을 위한 오픈 소스 애플리케이션 프레임워크 및 제어 반전 컨테이너이다. 간단히 스프링(Spring)이라고도 한다. 프레임워크의 핵심 기능은 모든 자바 애플리케이션 개발에 쓰일 수 있으나, 주로 확장 기능을 통해 자카르타 EE 플랫폼에서 웹 애플리케이션을 개발하기 위해 사용된다. 대한민국 공공기관의 웹 서비스 개발 시 사용을 권장하고 있는 전자정부 표준프레임워크의 기반 기술로 쓰이고 있다. 스프링 프레임워크는 자유-오픈 소스 소프트웨어로 제공되고 있다.", "레디스": "레디스(Redis)는 Remote Dictionary Server의 약자로서, \"키-값\" 구조의 비정형 데이터를 저장하고 관리하기 위한 오픈 소스 기반의 비관계형 데이터베이스 관리 시스템(DBMS)이다. 2009년 살바토르 산필리포(Salvatore Sanfilippo)가 처음 개발했다. 2015년부터 Redis Labs가 지원하고 있다. 모든 데이터를 메모리로 불러와서 처리하는 메모리 기반 DBMS이다. BSD 라이선스를 따른다. DB-Engines.com의 월간 랭킹에 따르면, 레디스는 가장 인기 있는 키-값 저장소이다.\n\n", "PostgreSQL": "PostgreSQL(/ˌpoʊstɡrɛskjuˈɛl/ 또는 Postgres는 확장 가능성과 SQL 준수를 강조하는 자유-오픈 소스 관계형 데이터베이스 관리 시스템(RDBMS)이다. PostgreSQL은 원자성, 일관성, 독립성, 지속성(ACID) 특성을 갖춘 트랜잭션, 자동으로 업데이트되는 뷰, 구체화 뷰, 트리거, 외래 키, 저장 프로시저를 특징으로 한다.\n\nPostgreSQL은 윈도우, 리눅스, macOS, FreeBSD, OpenBSD를 포함한 모든 주요 운영체제에서 지원되며, 단일 머신부터 데이터 웨어하우스, 데이터 레이크, 또는 수많은 동시 사용자가 있는 웹 서비스에 이르기까지 다양한 작업 부하를 처리한다.\n\nPostgreSQL 글로벌 개발 그룹(PostgreSQL Global Development Group)은 데이터베이스 엔진 및 밀접하게 연관된 구성 요소 개발에만 집중한다. 기술적으로 이 핵심 기능이 PostgreSQL 자체를 구성하지만, 광범위한 개발자 커뮤니티와 생태계가 존재하여 전통적으로 사유 소프트웨어 벤더가 제공할 법한 다른 중요한 기능 세트를 제공한다. 여기에는 지리 공간이나 이력 데이터베이스를 지원하는 데 필요한 특수 목적 데이터베이스 엔진 기능이나 다른 데이터베이스 제품을 모방하는 기능이 포함된다. 또한 제3자를 통해 그래픽 사용자 인터페이스나 부하분산 및 고가용성 도구 세트와 같은 다양한 사용자 및 머신", "랭체인": "랭체인(LangChain)은 애플리케이션에 대형 언어 모델(LLM)의 통합을 돕는 소프트웨어 프레임워크이다. 언어 모델 통합 프레임워크로서 랭체인의 사용 사례는 문서 분석 및 자동 요약, 챗봇, 코드 분석 등 일반적인 언어 모델의 사용 사례와 크게 겹친다.", "깃 (소프트웨어)": "깃(Git, /ɡɪt/)은 소스 코드나 데이터의 버전을 관리할 수 있는 분산 버전 관리 소프트웨어 시스템이다. 협업을 통해 소프트웨어를 개발하는 프로그래머들이 소스 코드를 관리하기 위해 주로 사용한다.\n깃의 설계 목표에는 속도, 데이터 무결성, 그리고 수천 개의 병렬 브랜치가 서로 다른 컴퓨터에서 실행되는 분산 비선형 워크플로 지원 등이 포함된다.\n대부분의 다른 분산 버전 관리 시스템과 마찬가지로, 그리고 대부분의 클라이언트-서버 시스템과 달리 깃은 네트워크 접속이나 중앙 서버와 무관하게 이력과 버전 추적 능력을 갖춘 전체 저장소(일명 \"레포\")의 로컬 사본을 유지한다. 저장소는 버전 관리 기능을 제공하기 위한 추가적인 숨김 파일과 함께 각 컴퓨터의 표준 디렉토리에 저장된다. 깃은 이력을 공유하는 저장소들 간에 변경 사항을 동기화하는 기능을 제공하며, 비동기적 협업을 위해 원격 머신의 저장소까지 이를 확장할 수 있다. 동일한 이력을 가진 모든 저장소는 대등한 관계이지만, 개발자들은 종종 통합된 사본을 보관하기 위해 중앙 서버를 사용하여 저장소를 호스팅한다.\n깃은 GPL-2.0-only 라이선스 하에 공유되는 자유-오픈 소스 소프트웨어이다.\n깃은 원래 리누스 토르발스가 리눅스 커널 개발의 버전 관리를 위해 만들었다. \"Git\" 상표는 소프트웨어 자유 단체에 의해 등록되어 있다.\n오늘날 깃은 소프트웨어 개발자들이 가장 흔히 사용하는 버전", "REST": "REST(Representational State Transfer)는 월드 와이드 웹과 같은 분산 하이퍼미디어 시스템을 위한 소프트웨어 아키텍처의 한 형식이다. 이 용어는 로이 필딩(Roy Fielding)의 2000년 박사학위 논문에서 소개되었다. 필딩은 HTTP의 주요 저자 중 한 사람이다. 이 개념은 네트워킹 문화에 널리 퍼졌다.\n엄격한 의미로 REST는 네트워크 아키텍처 원리의 모음이다. 여기서 '네트워크 아키텍처 원리'란 자원을 정의하고 자원에 대한 주소를 지정하는 방법 전반을 일컫는다. 간단한 의미로는, 웹 상의 자료를 HTTP위에서 SOAP이나 쿠키를 통한 세션 트랙킹 같은 별도의 전송 계층 없이 전송하기 위한 아주 간단한 인터페이스를 말한다. 이 두 가지의 의미는 겹치는 부분과 충돌되는 부분이 있다. 필딩의 REST 아키텍처 형식을 따르면 HTTP나 WWW가 아닌 아주 커다란 소프트웨어 시스템을 설계하는 것도 가능하다. 또한, 리모트 프로시저 콜 대신에 간단한 XML과 HTTP 인터페이스를 이용해 설계하는 것도 가능하다.\n필딩의 REST 원리를 따르는 시스템은 종종 RESTful이란 용어로 지칭된다. 열정적인 REST 옹호자들은 스스로를 RESTafrians 이라고 부른다."};
+  const KB_ALIAS = { 쿠버네티스: ["kubernetes", "쿠버네티스", "k8s"], "도커 (소프트웨어)": ["docker", "도커"], Kubeflow: ["kubeflow"], 파이썬: ["python", "파이썬"], "리액트 (소프트웨어)": ["react", "리액트"], "아파치 카프카": ["kafka", "카프카"], "스프링 프레임워크": ["spring", "스프링"], 레디스: ["redis", "레디스"], PostgreSQL: ["postgres", "postgresql"], 랭체인: ["langchain", "랭체인"], "깃 (소프트웨어)": ["git", "깃"], REST: ["rest", "restful"] };
+  const KB_REL = { 쿠버네티스: ["도커 (소프트웨어)", "Kubeflow"], "도커 (소프트웨어)": ["쿠버네티스"], 파이썬: ["랭체인"], "아파치 카프카": ["레디스"], "리액트 (소프트웨어)": ["REST"], 랭체인: ["파이썬"] };
+
+  // ── 계획 저장소 (메모리) ──
+  let planSeq = 3;
+  const plans = [
+    { plan_id: 1, title: "해양수산과학기술진흥원 지원서 작성", plan_date: "2026-11-21", start_time: "19:00", end_time: "21:00", task: "자소서 초안", posting_key: "de193ddf01830d12", company: "해양수산과학기술진흥원", posting_title: P[0].title, deadline_at: "2026-11-25", url: null, memo: null, calendar_event_id: "local-1", created_at: "2026-11-20T10:02:11", updated_at: "2026-11-20T10:02:11" },
+    { plan_id: 2, title: "한국의료기기안전정보원 서류 점검", plan_date: "2026-11-21", start_time: "20:00", end_time: "22:00", task: "증빙 서류 정리", posting_key: "b079dc323eacff24", company: "한국의료기기안전정보원", posting_title: P[1].title, deadline_at: "2026-11-24", url: null, memo: "1번 계획과 겹침 — 겹침 표시 확인용", calendar_event_id: null, created_at: "2026-11-20T10:05:40", updated_at: "2026-11-20T10:05:40" },
+    { plan_id: 3, title: "해양환경공단 자소서 마무리", plan_date: "2026-11-23", start_time: "10:00", end_time: "12:00", task: "자소서 퇴고", posting_key: "a0c3b9b025a0a584", company: "해양환경공단", posting_title: P[2].title, deadline_at: "2026-11-25", url: null, memo: null, calendar_event_id: null, created_at: "2026-11-20T10:08:03", updated_at: "2026-11-20T10:08:03" },
+  ];
+  const overlapIds = (p) => plans.filter((o) => o.plan_id !== p.plan_id && o.plan_date === p.plan_date && o.start_time < p.end_time && p.start_time < o.end_time).map((o) => o.plan_id);
+  const planOut = (p) => ({ ...p, overlap_ids: overlapIds(p) });
+
+  // ── 실행 로그 저장소: 실제 실행 로그 2건(docs/logs)으로 시작 ──
+  const sessions = new Map();
+  const diagnoses = {};
+  const REAL = [{"request": "서울 신입 정규직 공고, 수원역에서 차로 60분 이내, 준비 4일", "model": "gpt-6-luna", "seconds": 13.2, "run_id": "e3337ea3a10f", "intent": "search", "conditions": {"region": "서울", "recruit_type": "신입", "employment_type": "fulltime", "origin": "수원역", "max_commute_min": 60, "prep_days": 4}, "answer": "- **추천 — 해양수산과학기술진흥원**, 「2026년도 제4차 신규직원(개방형직위 및 청년인턴) 채용 공고」: 서울·신입 조건 검색 결과이며 정규직 포함, 수원역에서 자동차 44분(상한 60분). 마감 2026-11-25, 준비 4일 기준 2026-11-21까지 시작.\n- **확인 필요:** 해당 공고의 세부 지원 자격은 공고 원문에서 확인하세요.\n- **제외 예시 — 한국조세재정연구원**, 「2026년도 제6차 위촉직 직원모집」: 통근 105분으로 상한 60분 초과.\n- **제외 예시 — 예금보험공사**, 「제28기 동계 대학생인턴 모집 안내」: 마감 2026-11-20으로 준비 4일 부족, 인턴으로 희망 고용형태와 다름.\n\n※ 지원 전 공고 원문을 확인하세요. 통근 시간은 검색된 기관 위치(대개 본사) 기준 자동차 경로입니다.", "events": [{"event": "session.start", "session_id": "e3337ea3a10f", "ts": "2026-11-20T14:38:14.526", "payload": {"chat_id": "03bd32cdf7fb", "user": "서울 신입 정규직 공고, 수원역에서 차로 60분 이내, 준비 4일"}}, {"event": "step.enter", "session_id": "e3337ea3a10f", "ts": "2026-11-20T14:38:14.528", "payload": {"step": "analyze"}}, {"event": "llm.decision", "session_id": "e3337ea3a10f", "ts": "2026-11-20T14:38:17.807", "payload": {"kind": "intent", "intent": "search", "reason": "서울의 신입 정규직 공고를 수원역에서 차로 60분 이내 조건으로 찾고, 공고당 준비 기간을 4일로 지정했습니다.", "updates": {"region": "서울", "recruit_type": "신입", "employment_type": "fulltime", "origin": "수원역", "max_commute_min": 60, "prep_days": 4}, "clear": [], "reset": true}}, {"event": "conditions", "session_id": "e3337ea3a10f", "ts": "2026-11-20T14:38:17.808", "payload": {"conditions": {"region": "서울", "recruit_type": "신입", "employment_type": "fulltime", "origin": "수원역", "max_commute_min": 60, "prep_days": 4}, "changed": {"region": "서울", "recruit_type": "신입", "employment_type": "fulltime", "origin": "수원역", "max_commute_min": 60, "prep_days": 4}, "kept": []}}, {"event": "step.exit", "session_id": "e3337ea3a10f", "ts": "2026-11-20T14:38:17.809", "payload": {"step": "analyze", "ms": 3280}}, {"event": "step.enter", "session_id": "e3337ea3a10f", "ts": "2026-11-20T14:38:17.810", "payload": {"step": "plan"}}, {"event": "plan", "session_id": "e3337ea3a10f", "ts": "2026-11-20T14:38:17.811", "payload": {"replan": false, "steps": [{"tool": "search_postings", "args": {"region": "서울", "recruit_type": "신입", "include_greenhouse": true, "limit": 50}, "why": "후보 공고 확보"}, {"tool": "get_posting_detail", "args": "후보 공고의 source_id, source_posting_id", "why": "응시자격·우대조건 확인"}, {"tool": "get_commute", "args": "출발지 수원역 → 후보 기관 본사", "why": "통근 시간 확인"}], "reason": "조건(희망 지역: 서울, 신입/경력: 신입, 고용형태: 정규직, 출발지: 수원역, 최대 통근 시간(분): 60, 지원 준비 기간(일): 4)으로 후보를 찾고, 상위 5건의 상세·통근을 확인한다"}}, {"event": "step.exit", "session_id": "e3337ea3a10f", "ts": "2026-11-20T14:38:17.811", "payload": {"step": "plan", "ms": 0}}, {"event": "step.enter", "session_id": "e3337ea3a10f", "ts": "2026-11-20T14:38:17.812", "payload": {"step": "execute"}}, {"event": "tool.call", "session_id": "e3337ea3a10f", "ts": "2026-11-20T14:38:17.813", "payload": {"tool": "search_postings", "args": {"region": "서울", "recruit_type": "신입", "include_greenhouse": true, "limit": 50}}}, {"event": "tool.result", "session_id": "e3337ea3a10f", "ts": "2026-11-20T14:38:22.078", "payload": {"tool": "search_postings", "ok": true, "ms": 4265, "count": 50, "total_matched": 106, "notes": ["잡알리오 API는 지역·채용구분·마감일 조건을 받지 않아, 진행 중 공고 전체를 받아 코드가 걸렀습니다.", "Greenhouse 공고 21건은 마감일이 없어 '마감 미확인'입니다. ", "Greenhouse에는 신입·경력 필드가 없어 제목(Junior·New Grad·신입·인턴)으로 추정했습니다.", "조건에 맞는 106건 중 50건만 보냅니다(공공 마감 임박 순 → 민간 최신 순)."]}}, {"event": "tool.call", "session_id": "e3337ea3a10f", "ts": "2026-11-20T14:38:22.080", "payload": {"tool": "get_posting_detail", "args": {"source_id": "jobalio", "source_posting_id": "306815"}}}, {"event": "tool.result", "session_id": "e3337ea3a10f", "ts": "2026-11-20T14:38:22.220", "payload": {"tool": "get_posting_detail", "ok": true, "ms": 139, "posting_key": "de193ddf01830d12", "company": "해양수산과학기술진흥원", "unknown_fields": []}}, {"event": "tool.call", "session_id": "e3337ea3a10f", "ts": "2026-11-20T14:38:22.221", "payload": {"tool": "get_commute", "args": {"origin": "수원역", "destination": "해양수산과학기술진흥원"}}}, {"event": "tool.result", "session_id": "e3337ea3a10f", "ts": "2026-11-20T14:38:22.674", "payload": {"tool": "get_commute", "ok": true, "ms": 451, "destination": "해양수산과학기술진흥원", "duration_min": 44, "distance_km": 30.4}}, {"event": "tool.call", "session_id": "e3337ea3a10f", "ts": "2026-11-20T14:38:22.675", "payload": {"tool": "get_posting_detail", "args": {"source_id": "jobalio", "source_posting_id": "307001"}}}, {"event": "tool.result", "session_id": "e3337ea3a10f", "ts": "2026-11-20T14:38:22.815", "payload": {"tool": "get_posting_detail", "ok": true, "ms": 139, "posting_key": "12709967a542da2d", "company": "한국조세재정연구원", "unknown_fields": []}}, {"event": "tool.call", "session_id": "e3337ea3a10f", "ts": "2026-11-20T14:38:22.817", "payload": {"tool": "get_commute", "args": {"origin": "수원역", "destination": "한국조세재정연구원"}}}, {"event": "tool.result", "session_id": "e3337ea3a10f", "ts": "2026-11-20T14:38:23.855", "payload": {"tool": "get_commute", "ok": true, "ms": 1037, "destination": "한국조세재정연구원", "duration_min": 105, "distance_km": 111.1}}, {"event": "step.exit", "session_id": "e3337ea3a10f", "ts": "2026-11-20T14:38:23.857", "payload": {"step": "execute", "ms": 6044}}, {"event": "step.enter", "session_id": "e3337ea3a10f", "ts": "2026-11-20T14:38:23.858", "payload": {"step": "judge"}}, {"event": "judge", "session_id": "e3337ea3a10f", "ts": "2026-11-20T14:38:23.860", "payload": {"recommended": 1, "conditional": 0, "excluded": 49, "examined": 2}}, {"event": "verify", "session_id": "e3337ea3a10f", "ts": "2026-11-20T14:38:23.861", "payload": {"by": "logging_agent", "status": "이상 없음", "codes": []}}, {"event": "step.exit", "session_id": "e3337ea3a10f", "ts": "2026-11-20T14:38:23.862", "payload": {"step": "judge", "ms": 2}}, {"event": "step.enter", "session_id": "e3337ea3a10f", "ts": "2026-11-20T14:38:23.863", "payload": {"step": "respond"}}, {"event": "llm.answer", "session_id": "e3337ea3a10f", "ts": "2026-11-20T14:38:27.671", "payload": {"ok": true, "ms": 3806}}, {"event": "step.exit", "session_id": "e3337ea3a10f", "ts": "2026-11-20T14:38:27.672", "payload": {"step": "respond", "ms": 3808}}, {"event": "session.end", "session_id": "e3337ea3a10f", "ts": "2026-11-20T14:38:27.674", "payload": {"ms": 13147, "intent": "search", "replans": 0}}]}, {"request": "서울 신입 공고 중에 블록체인 직무, 수원역에서 차로 70분 이내, 준비 3일", "model": "gpt-6-luna", "seconds": 21.0, "run_id": "cd6b6287ee7e", "intent": "search", "conditions": {"region": "서울", "recruit_type": "신입", "keyword": "블록체인", "origin": "수원역", "max_commute_min": 70, "prep_days": 3}, "answer": "- **추천 — 한국의료기기안전정보원**, 「2026년 제5차 한국의료기기안전정보원 직원(기간제 근로자) 채용공고」: 서울, 자동차 60분(35.4km), 마감 2026-11-24(D-4); 준비 3일 기준 늦어도 2026-11-21 시작.\n- **추천 — 해양환경공단**, 「2026년 하반기 해양환경공단 직원 채용 공고(보훈특별채용)」: 서울 포함, 본사까지 자동차 59분(39.6km), 마감 2026-11-25(D-5); 늦어도 2026-11-22 시작.\n- **추천 — 한국도로교통공단**, 「2026년도 4분기 실무직 및 기간제근로자 채용공고」: 서울 포함, 용인운전면허시험장까지 자동차 33분(14.8km), 마감 2026-11-25(D-5); 늦어도 2026-11-22 시작.\n- **추천 — 해양수산과학기술진흥원**, 「2026년도 제4차 신규직원(개방형직위 및 청년인턴) 채용 공고」: 서울, 자동차 43분(30.4km), 마감 2026-11-25(D-5); 늦어도 2026-11-22 시작.\n- **확인 필요 — (재)우체국물류지원단**, 「2026년도 제3차 제한경쟁채용(기간제, 장애인) 공고」: 서울 포함, 마감 2026-11-25(D-5); 통근 시간을 확인하지 못해 상한 70분 이내인지 직접 확인 필요.\n- **유의:** 블록체인 조건에 맞는 진행 중 공고가 없어 키워드를 풀어 다시 찾았습니다. 따라서 추천 공고의 블록체인 직무 여부와 신입 조건은 확인되지 않았습니다.\n- **제외 예시:** 대한적십자사 서울적십자병원 간호사 공고 — 자동차 96분(105.7km), 상한 70분 초과; 국립중앙의료원 공고 — 자동차 82분(41.7km), 상한 70분 초과.\n- **재계획:** 블록체인 키워드를 풀어 재검색하고, 이후 다음 후보를 5건씩 두 차례 추가 확인했습니다.\n- **확인 실패:** 검색에서 블록체인 조건에 맞는 진행 중 공고를 찾지 못했고, 우체국물류지원단 도착지는 지도에서 찾지 못해 통근 확인이 안 됐습니다.\n\n※ 지원 전 공고 원문을 확인하세요. 통근 시간은 검색된 기관 위치(대개 본사) 기준 자동차 경로입니다.\n※ 실행 점검(로깅 Agent): 과다 재계획 경고가 있어 결과가 불완전할 수 있습니다. 실행 로그에서 원인을 확인하세요.", "events": [{"event": "session.start", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:47.331", "payload": {"chat_id": "a03fa765e553", "user": "서울 신입 공고 중에 블록체인 직무, 수원역에서 차로 70분 이내, 준비 3일"}}, {"event": "step.enter", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:47.332", "payload": {"step": "analyze"}}, {"event": "llm.decision", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:50.226", "payload": {"kind": "intent", "intent": "search", "reason": "서울의 신입 블록체인 직무 공고를 수원역에서 차로 70분 이내로 찾고, 준비 기간을 3일로 지정했습니다.", "updates": {"region": "서울", "recruit_type": "신입", "keyword": "블록체인", "origin": "수원역", "max_commute_min": 70, "prep_days": 3}, "clear": [], "reset": true}}, {"event": "conditions", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:50.227", "payload": {"conditions": {"region": "서울", "recruit_type": "신입", "keyword": "블록체인", "origin": "수원역", "max_commute_min": 70, "prep_days": 3}, "changed": {"region": "서울", "recruit_type": "신입", "keyword": "블록체인", "origin": "수원역", "max_commute_min": 70, "prep_days": 3}, "kept": []}}, {"event": "step.exit", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:50.228", "payload": {"step": "analyze", "ms": 2895}}, {"event": "step.enter", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:50.230", "payload": {"step": "plan"}}, {"event": "plan", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:50.231", "payload": {"replan": false, "steps": [{"tool": "search_postings", "args": {"region": "서울", "recruit_type": "신입", "keyword": "블록체인", "include_greenhouse": true, "limit": 50}, "why": "후보 공고 확보"}, {"tool": "get_posting_detail", "args": "후보 공고의 source_id, source_posting_id", "why": "응시자격·우대조건 확인"}, {"tool": "get_commute", "args": "출발지 수원역 → 후보 기관 본사", "why": "통근 시간 확인"}], "reason": "조건(희망 지역: 서울, 신입/경력: 신입, 직무 키워드: 블록체인, 출발지: 수원역, 최대 통근 시간(분): 70, 지원 준비 기간(일): 3)으로 후보를 찾고, 상위 5건의 상세·통근을 확인한다"}}, {"event": "step.exit", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:50.232", "payload": {"step": "plan", "ms": 1}}, {"event": "step.enter", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:50.233", "payload": {"step": "execute"}}, {"event": "tool.call", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:50.234", "payload": {"tool": "search_postings", "args": {"region": "서울", "recruit_type": "신입", "keyword": "블록체인", "include_greenhouse": true, "limit": 50}}}, {"event": "tool.result", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:51.241", "payload": {"tool": "search_postings", "ok": false, "ms": 1006, "code": "NO_DATA", "message": "조건에 맞는 진행 중 공고가 없습니다. 조건: {'region': '서울', 'recruit_type': '신입', 'deadline_before': None, 'keyword': '블록체인', 'include_greenhouse': True}"}}, {"event": "step.exit", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:51.243", "payload": {"step": "execute", "ms": 1008}}, {"event": "step.enter", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:51.244", "payload": {"step": "judge"}}, {"event": "judge", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:51.245", "payload": {"recommended": 0, "conditional": 0, "excluded": 0, "examined": 0}}, {"event": "verify", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:51.248", "payload": {"by": "logging_agent", "status": "이상 없음", "codes": []}}, {"event": "step.exit", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:51.248", "payload": {"step": "judge", "ms": 2}}, {"event": "step.enter", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:51.250", "payload": {"step": "plan"}}, {"event": "replan", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:51.251", "payload": {"count": 1, "limit": 3, "cause": "조건에 맞는 공고가 검색되지 않음", "requested_by": "judge", "strategy": "relax", "field": "keyword", "before": "블록체인", "after": null, "detail": "직무 키워드 조건(블록체인)을 풀고 다시 검색"}}, {"event": "plan", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:51.251", "payload": {"replan": true, "steps": [{"tool": "search_postings", "args": {"region": "서울", "recruit_type": "신입", "include_greenhouse": true, "limit": 50}, "why": "완화한 조건으로 후보 다시 확보"}, {"tool": "get_posting_detail", "args": "후보 공고의 source_id, source_posting_id", "why": "응시자격·우대조건 확인"}, {"tool": "get_commute", "args": "출발지 수원역 → 후보 기관 본사", "why": "통근 시간 확인"}], "reason": "직무 키워드 조건(블록체인)을 풀고 다시 검색"}}, {"event": "step.exit", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:51.252", "payload": {"step": "plan", "ms": 1}}, {"event": "step.enter", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:51.253", "payload": {"step": "execute"}}, {"event": "tool.call", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:51.253", "payload": {"tool": "search_postings", "args": {"region": "서울", "recruit_type": "신입", "include_greenhouse": true, "limit": 50}}}, {"event": "tool.result", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:52.167", "payload": {"tool": "search_postings", "ok": true, "ms": 912, "count": 50, "total_matched": 106, "notes": ["잡알리오 API는 지역·채용구분·마감일 조건을 받지 않아, 진행 중 공고 전체를 받아 코드가 걸렀습니다.", "Greenhouse 공고 21건은 마감일이 없어 '마감 미확인'입니다. ", "Greenhouse에는 신입·경력 필드가 없어 제목(Junior·New Grad·신입·인턴)으로 추정했습니다.", "조건에 맞는 106건 중 50건만 보냅니다(공공 마감 임박 순 → 민간 최신 순)."]}}, {"event": "tool.call", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:52.168", "payload": {"tool": "get_posting_detail", "args": {"source_id": "jobalio", "source_posting_id": "307086"}}}, {"event": "tool.result", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:52.309", "payload": {"tool": "get_posting_detail", "ok": true, "ms": 140, "posting_key": "09089e0fdf378de0", "company": "대한적십자사", "unknown_fields": []}}, {"event": "tool.call", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:52.310", "payload": {"tool": "get_commute", "args": {"origin": "수원역", "destination": "대한적십자사"}}}, {"event": "tool.result", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:53.179", "payload": {"tool": "get_commute", "ok": true, "ms": 868, "destination": "대한적십자사 혈액관리본부", "duration_min": 96, "distance_km": 105.7}}, {"event": "tool.call", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:53.180", "payload": {"tool": "get_posting_detail", "args": {"source_id": "jobalio", "source_posting_id": "307082"}}}, {"event": "tool.result", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:53.323", "payload": {"tool": "get_posting_detail", "ok": true, "ms": 142, "posting_key": "622e695a25b0efb9", "company": "대한적십자사", "unknown_fields": []}}, {"event": "tool.cache_hit", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:53.324", "payload": {"tool": "get_commute", "args": {"origin": "수원역", "destination": "대한적십자사"}}}, {"event": "tool.call", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:53.325", "payload": {"tool": "get_posting_detail", "args": {"source_id": "jobalio", "source_posting_id": "307026"}}}, {"event": "tool.result", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:53.459", "payload": {"tool": "get_posting_detail", "ok": true, "ms": 133, "posting_key": "3e14d9fc928cf0b5", "company": "국립중앙의료원", "unknown_fields": []}}, {"event": "tool.call", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:53.461", "payload": {"tool": "get_commute", "args": {"origin": "수원역", "destination": "국립중앙의료원"}}}, {"event": "tool.result", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:54.294", "payload": {"tool": "get_commute", "ok": true, "ms": 831, "destination": "국립중앙의료원", "duration_min": 82, "distance_km": 41.7}}, {"event": "tool.call", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:54.295", "payload": {"tool": "get_posting_detail", "args": {"source_id": "jobalio", "source_posting_id": "306994"}}}, {"event": "tool.result", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:54.436", "payload": {"tool": "get_posting_detail", "ok": true, "ms": 140, "posting_key": "d0ca22ffbf5ead25", "company": "국립중앙의료원", "unknown_fields": []}}, {"event": "tool.cache_hit", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:54.438", "payload": {"tool": "get_commute", "args": {"origin": "수원역", "destination": "국립중앙의료원"}}}, {"event": "tool.call", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:54.439", "payload": {"tool": "get_posting_detail", "args": {"source_id": "jobalio", "source_posting_id": "306915"}}}, {"event": "tool.result", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:54.550", "payload": {"tool": "get_posting_detail", "ok": true, "ms": 110, "posting_key": "d1a50f534d3b45a4", "company": "국립중앙의료원", "unknown_fields": []}}, {"event": "tool.cache_hit", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:54.551", "payload": {"tool": "get_commute", "args": {"origin": "수원역", "destination": "국립중앙의료원"}}}, {"event": "step.exit", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:54.552", "payload": {"step": "execute", "ms": 3298}}, {"event": "step.enter", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:54.553", "payload": {"step": "judge"}}, {"event": "judge", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:54.555", "payload": {"recommended": 0, "conditional": 0, "excluded": 18, "examined": 5}}, {"event": "verify", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:54.556", "payload": {"by": "logging_agent", "status": "이상 없음", "codes": []}}, {"event": "step.exit", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:54.557", "payload": {"step": "judge", "ms": 2}}, {"event": "step.enter", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:54.559", "payload": {"step": "plan"}}, {"event": "replan", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:54.559", "payload": {"count": 2, "limit": 3, "cause": "확인한 후보가 모두 제약을 충족하지 못함", "requested_by": "judge", "strategy": "next_batch", "detail": "다음 후보 5건 확인(검색은 다시 하지 않음)"}}, {"event": "plan", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:54.560", "payload": {"replan": true, "steps": [{"tool": "get_posting_detail", "args": "후보 공고의 source_id, source_posting_id", "why": "응시자격·우대조건 확인"}, {"tool": "get_commute", "args": "출발지 수원역 → 후보 기관 본사", "why": "통근 시간 확인"}], "reason": "다음 후보 5건 확인(검색은 다시 하지 않음)"}}, {"event": "step.exit", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:54.560", "payload": {"step": "plan", "ms": 0}}, {"event": "step.enter", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:54.561", "payload": {"step": "execute"}}, {"event": "tool.call", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:54.562", "payload": {"tool": "get_posting_detail", "args": {"source_id": "jobalio", "source_posting_id": "306847"}}}, {"event": "tool.result", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:54.695", "payload": {"tool": "get_posting_detail", "ok": true, "ms": 132, "posting_key": "e8ff25720aeca146", "company": "서울대학교병원", "unknown_fields": []}}, {"event": "tool.call", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:54.696", "payload": {"tool": "get_commute", "args": {"origin": "수원역", "destination": "서울대학교병원"}}}, {"event": "tool.result", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:55.593", "payload": {"tool": "get_commute", "ok": true, "ms": 896, "destination": "서울대학교병원", "duration_min": 87, "distance_km": 45.3}}, {"event": "tool.call", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:55.595", "payload": {"tool": "get_posting_detail", "args": {"source_id": "jobalio", "source_posting_id": "306841"}}}, {"event": "tool.result", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:55.712", "payload": {"tool": "get_posting_detail", "ok": true, "ms": 116, "posting_key": "c9e7b4ebed703f9f", "company": "한국건강가정진흥원", "unknown_fields": []}}, {"event": "tool.call", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:55.713", "payload": {"tool": "get_commute", "args": {"origin": "수원역", "destination": "한국건강가정진흥원"}}}, {"event": "tool.result", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:56.308", "payload": {"tool": "get_commute", "ok": true, "ms": 594, "destination": "한국건강가정진흥원", "duration_min": 74, "distance_km": 42.2}}, {"event": "tool.call", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:56.310", "payload": {"tool": "get_posting_detail", "args": {"source_id": "jobalio", "source_posting_id": "306799"}}}, {"event": "tool.result", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:56.429", "payload": {"tool": "get_posting_detail", "ok": true, "ms": 118, "posting_key": "6b113ab8e99ec9be", "company": "국립중앙의료원", "unknown_fields": []}}, {"event": "tool.cache_hit", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:56.430", "payload": {"tool": "get_commute", "args": {"origin": "수원역", "destination": "국립중앙의료원"}}}, {"event": "tool.call", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:56.431", "payload": {"tool": "get_posting_detail", "args": {"source_id": "jobalio", "source_posting_id": "306791"}}}, {"event": "tool.result", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:56.561", "payload": {"tool": "get_posting_detail", "ok": true, "ms": 129, "posting_key": "545605eb9abe378d", "company": "한국산업은행", "unknown_fields": []}}, {"event": "tool.call", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:56.562", "payload": {"tool": "get_commute", "args": {"origin": "수원역", "destination": "한국산업은행"}}}, {"event": "tool.result", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:57.377", "payload": {"tool": "get_commute", "ok": true, "ms": 814, "destination": "한국산업은행 본점", "duration_min": 79, "distance_km": 38.5}}, {"event": "tool.call", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:57.379", "payload": {"tool": "get_posting_detail", "args": {"source_id": "jobalio", "source_posting_id": "306900"}}}, {"event": "tool.result", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:57.522", "payload": {"tool": "get_posting_detail", "ok": true, "ms": 142, "posting_key": "6457de832d61892a", "company": "공무원연금공단", "unknown_fields": []}}, {"event": "tool.call", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:57.524", "payload": {"tool": "get_commute", "args": {"origin": "수원역", "destination": "공무원연금공단"}}}, {"event": "tool.result", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:58.878", "payload": {"tool": "get_commute", "ok": true, "ms": 1353, "destination": "남원상록GC", "duration_min": 174, "distance_km": 236.8}}, {"event": "step.exit", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:58.880", "payload": {"step": "execute", "ms": 4318}}, {"event": "step.enter", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:58.882", "payload": {"step": "judge"}}, {"event": "judge", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:58.884", "payload": {"recommended": 0, "conditional": 0, "excluded": 23, "examined": 10}}, {"event": "verify", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:58.886", "payload": {"by": "logging_agent", "status": "이상 없음", "codes": []}}, {"event": "step.exit", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:58.886", "payload": {"step": "judge", "ms": 3}}, {"event": "step.enter", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:58.888", "payload": {"step": "plan"}}, {"event": "replan", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:58.889", "payload": {"count": 3, "limit": 3, "cause": "확인한 후보가 모두 제약을 충족하지 못함", "requested_by": "judge", "strategy": "next_batch", "detail": "다음 후보 5건 확인(검색은 다시 하지 않음)"}}, {"event": "plan", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:58.890", "payload": {"replan": true, "steps": [{"tool": "get_posting_detail", "args": "후보 공고의 source_id, source_posting_id", "why": "응시자격·우대조건 확인"}, {"tool": "get_commute", "args": "출발지 수원역 → 후보 기관 본사", "why": "통근 시간 확인"}], "reason": "다음 후보 5건 확인(검색은 다시 하지 않음)"}}, {"event": "step.exit", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:58.891", "payload": {"step": "plan", "ms": 1}}, {"event": "step.enter", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:58.892", "payload": {"step": "execute"}}, {"event": "tool.call", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:58.893", "payload": {"tool": "get_posting_detail", "args": {"source_id": "jobalio", "source_posting_id": "306748"}}}, {"event": "tool.result", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:59.030", "payload": {"tool": "get_posting_detail", "ok": true, "ms": 137, "posting_key": "b079dc323eacff24", "company": "한국의료기기안전정보원", "unknown_fields": []}}, {"event": "tool.call", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:59.031", "payload": {"tool": "get_commute", "args": {"origin": "수원역", "destination": "한국의료기기안전정보원"}}}, {"event": "tool.result", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:59.564", "payload": {"tool": "get_commute", "ok": true, "ms": 532, "destination": "한국의료기기안전정보원", "duration_min": 60, "distance_km": 35.4}}, {"event": "tool.call", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:59.565", "payload": {"tool": "get_posting_detail", "args": {"source_id": "jobalio", "source_posting_id": "307163"}}}, {"event": "tool.result", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:59.704", "payload": {"tool": "get_posting_detail", "ok": true, "ms": 138, "posting_key": "187e6a78c5ce365a", "company": "(재)우체국물류지원단", "unknown_fields": []}}, {"event": "tool.call", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:59.706", "payload": {"tool": "get_commute", "args": {"origin": "수원역", "destination": "(재)우체국물류지원단"}}}, {"event": "tool.result", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:59.811", "payload": {"tool": "get_commute", "ok": false, "ms": 104, "code": "NO_DATA", "message": "도착지 '(재)우체국물류지원단'를 카카오 지도에서 찾지 못했습니다. 비슷한 장소로 대신하지 않습니다."}}, {"event": "tool.call", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:59.812", "payload": {"tool": "get_posting_detail", "args": {"source_id": "jobalio", "source_posting_id": "306906"}}}, {"event": "tool.result", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:59.952", "payload": {"tool": "get_posting_detail", "ok": true, "ms": 139, "posting_key": "a0c3b9b025a0a584", "company": "해양환경공단", "unknown_fields": []}}, {"event": "tool.call", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:38:59.954", "payload": {"tool": "get_commute", "args": {"origin": "수원역", "destination": "해양환경공단"}}}, {"event": "tool.result", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:39:00.472", "payload": {"tool": "get_commute", "ok": true, "ms": 517, "destination": "해양환경공단 본사", "duration_min": 59, "distance_km": 39.6}}, {"event": "tool.call", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:39:00.473", "payload": {"tool": "get_posting_detail", "args": {"source_id": "jobalio", "source_posting_id": "306816"}}}, {"event": "tool.result", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:39:00.613", "payload": {"tool": "get_posting_detail", "ok": true, "ms": 139, "posting_key": "fcc02460bc4627a0", "company": "한국도로교통공단", "unknown_fields": []}}, {"event": "tool.call", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:39:00.614", "payload": {"tool": "get_commute", "args": {"origin": "수원역", "destination": "한국도로교통공단"}}}, {"event": "tool.result", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:39:01.001", "payload": {"tool": "get_commute", "ok": true, "ms": 386, "destination": "한국도로교통공단 용인운전면허시험장", "duration_min": 33, "distance_km": 14.8}}, {"event": "tool.call", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:39:01.002", "payload": {"tool": "get_posting_detail", "args": {"source_id": "jobalio", "source_posting_id": "306815"}}}, {"event": "tool.result", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:39:01.144", "payload": {"tool": "get_posting_detail", "ok": true, "ms": 140, "posting_key": "de193ddf01830d12", "company": "해양수산과학기술진흥원", "unknown_fields": []}}, {"event": "tool.call", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:39:01.145", "payload": {"tool": "get_commute", "args": {"origin": "수원역", "destination": "해양수산과학기술진흥원"}}}, {"event": "tool.result", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:39:01.590", "payload": {"tool": "get_commute", "ok": true, "ms": 444, "destination": "해양수산과학기술진흥원", "duration_min": 43, "distance_km": 30.4}}, {"event": "step.exit", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:39:01.591", "payload": {"step": "execute", "ms": 2698}}, {"event": "step.enter", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:39:01.592", "payload": {"step": "judge"}}, {"event": "judge", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:39:01.593", "payload": {"recommended": 4, "conditional": 1, "excluded": 23, "examined": 15}}, {"event": "verify", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:39:01.594", "payload": {"by": "logging_agent", "status": "경고", "codes": ["과다 재계획"]}}, {"event": "step.exit", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:39:01.594", "payload": {"step": "judge", "ms": 1}}, {"event": "step.enter", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:39:01.594", "payload": {"step": "respond"}}, {"event": "llm.answer", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:39:08.298", "payload": {"ok": true, "ms": 6703}}, {"event": "step.exit", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:39:08.300", "payload": {"step": "respond", "ms": 6705}}, {"event": "session.end", "session_id": "cd6b6287ee7e", "ts": "2026-11-20T14:39:08.302", "payload": {"ms": 20970, "intent": "search", "replans": 3}}]}];
+  for (const L of REAL) sessions.set(L.run_id, { events: L.events, real: true });
+  diagnoses["cd6b6287ee7e"] = { ok: true, diagnosed_at: "2026-11-20T14:41:02", text: "① 메인 Agent의 계획(replan) 단계 문제 ② 재계획 이벤트(replan) 3회 발생 ③ 후보 조건이 너무 엄격해 계속 재계획하므로 조건 완화나 후보 탐색 전략 개선이 필요하다." };
+
+  // ── 이상 징후 판정: agent/anomaly.py 규칙을 그대로 옮김 ──
+  function judgeEvents(events) {
+    if (!events.length) return { status: "판정 불가", codes: [], flags: [], unjudged: [{ rule: "전체", reason: "근거 이벤트 없음" }], events: 0 };
+    const calls = events.filter((e) => e.event === "tool.call").map((e) => [e.payload.tool, JSON.stringify(e.payload.args || {}, Object.keys(e.payload.args || {}).sort())]);
+    const plansEv = events.filter((e) => e.event === "plan");
+    const flags = [], unjudged = [];
+    // 계획 불일치
+    if (!plansEv.length) unjudged.push({ rule: "계획 불일치", reason: "plan 이벤트가 없어 계획과 대조하지 못함" });
+    else {
+      const planned = new Set(plansEv.flatMap((e) => (e.payload.steps || []).map((s) => s.tool)));
+      events.filter((e) => e.event === "planner.tasks").forEach((e) => e.payload.tasks.forEach((t) => planned.add(t.tool)));
+      const extra = [...new Set(calls.map((c) => c[0]))].filter((t) => !planned.has(t));
+      if (extra.length) flags.push({ rule: "계획 불일치", evidence: { tools: extra } });
+    }
+    // 반복 호출
+    const seen = new Set(), dup = [];
+    for (const c of calls) { const key = c.join("|"); if (seen.has(key) && !dup.includes(key)) dup.push(key); seen.add(key); }
+    if (dup.length) flags.push({ rule: "반복 호출", evidence: { calls: dup.map((k) => ({ tool: k.split("|")[0], count: calls.filter((c) => c.join("|") === k).length })) } });
+    // 과다 재계획
+    if (!plansEv.length) unjudged.push({ rule: "과다 재계획", reason: "plan 이벤트가 없어 재계획 횟수를 세지 못함" });
+    else if (plansEv.length - 1 >= 3) flags.push({ rule: "과다 재계획", evidence: { replans: plansEv.length - 1, limit: 3 } });
+    // Tool 실패 연속 (Tool별 직전 결과)
+    const last = {}, streak = {};
+    for (const e of events) {
+      if (e.event !== "tool.result") continue;
+      const p = e.payload;
+      if (!p.ok && last[p.tool]) streak[p.tool] = (streak[p.tool] || 1) + 1;
+      last[p.tool] = !p.ok;
+    }
+    if (Object.keys(streak).length) flags.push({ rule: "Tool 실패 연속", evidence: { tools: streak } });
+    const status = flags.length ? "경고" : unjudged.length === 4 ? "판정 불가" : "이상 없음";
+    return { status, codes: flags.map((f) => f.rule), flags, unjudged, events: events.length };
+  }
+  function diagnoseText(v) {
+    const parts = [];
+    for (const f of v.flags) {
+      if (f.rule === "과다 재계획") parts.push(`재계획(replan) 단계에서 재계획이 ${f.evidence.replans}회로 상한에 닿았습니다. 확인한 후보가 조건을 계속 충족하지 못한 것이 원인으로 보이며, 조건(통근 상한·키워드)을 완화하거나 후보 탐색 순서를 바꾸는 것이 좋습니다.`);
+      if (f.rule === "Tool 실패 연속") parts.push(`Tool 단계에서 ${Object.entries(f.evidence.tools).map(([t, n]) => `${t}가 ${n}회 연속 실패`).join(", ")}했습니다. 출발지나 도착지 이름이 지도에서 검색되지 않는 경우가 대부분이므로, 역 이름처럼 검색 가능한 장소로 입력하는 것이 좋습니다.`);
+      if (f.rule === "반복 호출") parts.push(`같은 Tool을 같은 입력으로 다시 불렀습니다. 캐시를 거치지 않은 호출이 있는지 확인이 필요합니다.`);
+      if (f.rule === "계획 불일치") parts.push(`계획에 없던 Tool(${f.evidence.tools.join(", ")})이 호출됐습니다.`);
+    }
+    return parts.join(" ");
+  }
+  function sessionSummary(id, s) {
+    const ev = s.events, v = judgeEvents(ev);
+    return {
+      session_id: id, chat_id: ev[0]?.payload.chat_id || null, user: (s.real ? "[실제 실행 11/20] " : "") + (ev[0]?.payload.user || ""), events: ev.length,
+      tool_calls: ev.filter((e) => e.event === "tool.call").length, tool_failures: ev.filter((e) => e.event === "tool.result" && !e.payload.ok).length,
+      replans: ev.filter((e) => e.event === "replan").length, started: ev[0]?.ts || "", ended: ev[ev.length - 1]?.ts || "",
+      anomaly_status: v.status, anomaly_codes: v.codes, diagnosed: !!diagnoses[id],
+    };
+  }
+
+  // ── 요청 분석: 실제 앱은 LLM이 하지만, 데모는 간단한 규칙으로 흉내 낸다 ──
+  const chats = {};
+  function parse(text) {
+    const u = {};
+    const reg = text.match(/(서울|경기|인천|부산|대전|대구|광주|세종|강원|제주)/); if (reg) u.region = reg[1];
+    if (/신입/.test(text)) u.recruit_type = "신입"; else if (/경력/.test(text)) u.recruit_type = "경력";
+    if (/정규직/.test(text)) u.employment_type = "fulltime"; else if (/계약직|기간제/.test(text)) u.employment_type = "contract"; else if (/인턴/.test(text)) u.employment_type = "intern";
+    const kw = text.match(/([가-힣A-Za-z0-9+#]+)\s*(직무|분야|관련)/); if (kw && !/공고/.test(kw[1])) u.keyword = kw[1];
+    if (/이번\s*달/.test(text)) u.deadline_before = "2026-11-30";
+    const org = text.match(/(\S+?)에서\s*(차로|자동차로|대중교통으로)?\s*\d+\s*분/); if (org) u.origin = org[1];
+    const mins = text.match(/(\d+)\s*분\s*(이내|안|까지|으로|이하)/); if (mins) u.max_commute_min = +mins[1];
+    const prep = text.match(/준비\s*(기간)?\s*(\d+)\s*일/); if (prep) u.prep_days = +prep[2];
+    const cert = text.match(/자격증[은는이가]?\s*([^,.]+?)(?:\s*(?:있어|보유|가지고|이야|입니다)|[,.]|$)/); if (cert) u.certificates = cert[1].split(/\s*(?:,|와|과|및)\s*/).map((s) => s.trim()).filter(Boolean);
+    const wt = text.match(/(\d{1,2}:\d{2})\s*[-~]\s*(\d{1,2}:\d{2})/); if (wt) u.work_time = `${wt[1].padStart(5, "0")}-${wt[2].padStart(5, "0")}`;
+    return u;
+  }
+  function intentOf(text, u) {
+    if (/뭘 할 수|무엇을 할 수|도움말|사용법|할 수 있어/.test(text)) return "help";
+    const kbHit = Object.entries(KB_ALIAS).find(([, al]) => al.some((a) => text.toLowerCase().includes(a)));
+    if (/뭐야|무엇|설명|어디서 시작|뜻/.test(text) && !Object.keys(u).some((k) => ["region", "origin", "prep_days"].includes(k))) return kbHit ? "knowledge" : "knowledge";
+    if (Object.keys(u).length || /공고|찾아|추천/.test(text)) return "search";
+    return "unclear";
+  }
+
+  // ── Agent 실행 흉내: 실제 graph.py의 이벤트 순서를 그대로 만든다 ──
+  function runChat(message, chatId, mode) {
+    const rp = mode !== "pw" && REPLAY[norm(message)];
+    if (rp) return replay(rp, chatId);
+    const sid = rid(), cid = chatId || rid();
+    const ev = [];
+    const emit = (event, payload, ms = 1) => { ev.push({ event, session_id: sid, ts: ts(ms), payload }); };
+    const enter = (step) => emit("step.enter", { step });
+    const exit = (step, ms) => emit("step.exit", { step, ms }, ms);
+    const prev = chats[cid] || {};
+    const u = parse(message);
+    const intent = intentOf(message, u);
+    const reset = !!(u.region || /새로|다시 찾/.test(message)) || !Object.keys(prev).length;
+    const cond = intent === "search" ? (reset ? { ...u } : { ...prev, ...u }) : { ...prev };
+    if (intent === "search") chats[cid] = cond;
+    const kept = reset ? [] : Object.keys(prev).filter((k) => !(k in u));
+
+    emit("session.start", { chat_id: cid, user: message });
+    enter("analyze");
+    const reasons = {
+      search: `${Object.entries(u).map(([k, v]) => `${LABEL[k] || k} ${Array.isArray(v) ? v.join(", ") : v}`).join(", ") || "이전 조건"}${reset ? "" : "을 이전 조건에 더해"} 공고를 찾는 요청입니다.`,
+      knowledge: "공고에 나온 기술 용어를 묻는 질문이라 기술 문서 검색으로 답합니다.",
+      help: "서비스 기능을 묻는 질문이라 Tool 없이 답합니다.",
+      unclear: "공고 조건이나 질문을 찾지 못해 조건을 다시 묻습니다.",
+    };
+    emit("llm.decision", { kind: "intent", intent, reason: reasons[intent] + " (데모: 규칙으로 분석)", updates: u, clear: [], reset }, 900 + Math.random() * 900 | 0);
+    emit("conditions", { conditions: cond, changed: intent === "search" ? u : {}, kept });
+    exit("analyze", 1800);
+
+    if (intent === "help" || intent === "unclear") {
+      enter("plan"); emit("plan", { replan: false, steps: [], reason: intent === "help" ? "기능 안내는 Tool이 필요 없음" : "조건이 없어 Tool을 부르지 않음" }); exit("plan", 0);
+      enter("respond"); emit("llm.answer", { ok: true, ms: 800 }, 800); exit("respond", 800);
+      const answer = intent === "help"
+        ? "핏플랜은 조건을 한 문장으로 받아 공고를 찾고, 마감·통근·자격·내 일정을 확인해 어느 공고에 언제까지 무엇을 할지 정리합니다.\n\n- 공고 검색: 공공기관(잡알리오)과 민간(Greenhouse) 공고를 지역·신입/경력·고용형태·키워드로 거릅니다.\n- 제약 판단: 마감까지 준비 기간이 되는지, 출발지에서 통근 상한 안인지, 보유 자격증이 언급되는지 코드로 계산합니다. 확인하지 못한 값은 지어내지 않고 '확인 필요'로 남깁니다.\n- 재계획: 결과가 0건이면 조건을 풀거나 다음 후보를 확인하며 최대 3회 다시 계획합니다.\n- 일정: 자소서 쓸 시간대를 말하면 달력의 바쁜 시간과 대조해 시작일을 역산합니다.\n- 기술 질문: 공고에 나온 기술 용어를 근거 문서와 출처를 붙여 설명합니다.\n- 계획 저장·달력 등록, 실행 로그와 이상 징후 판정도 탭에서 볼 수 있습니다."
+        : "어떤 공고를 찾는지 알려 주세요. 예: '서울 신입 정규직 공고, 수원역에서 차로 60분 이내, 준비 4일'";
+      emit("session.end", { ms: 2600, intent, replans: 0 });
+      return finish(sid, cid, intent, answer, cond, null, ev);
+    }
+
+    if (intent === "knowledge") return runKnowledge(message, sid, cid, cond, ev, emit, enter, exit);
+    return runSearch(sid, cid, cond, ev, emit, enter, exit, mode);
+  }
+
+  // ── 실제 실행 재생: 11/20 로그의 이벤트·답변을 그대로 쓰고, 카드는 로그의 Tool 결과 값으로 만든다 ──
+  const norm = (s) => s.replace(/[\s,.]/g, "");
+  const byPid = (pid) => P.find((p) => p.source_posting_id === pid);
+  const rc = (p, checks, sug) => ({ posting_key: p.posting_key, company: p.company_name_raw, title: p.title, url: null, deadline_at: p.deadline_at, checks,
+    evidence: [{ tool: "search_postings", value: `마감 ${p.deadline_at || "미확인"}` }, ...checks.filter((x) => x.name === "통근").map((x) => ({ tool: "get_commute", value: x.status === "unknown" ? "확인 실패" : x.basis.split(", 상한")[0].replace(/^.*→ /, "") }))], suggested_date: sug || TODAY });
+  const dchk = (dl, prep) => chk("마감", "pass", `마감 ${dl}(D-${dayN(dl)}) - 준비 ${prep}일 = 늦어도 ${addDays(dl, -prep)}에 시작`, { latest_start: addDays(dl, -prep) });
+  const cchk = (dest, min, km, lim) => chk("통근", min <= lim ? "pass" : "fail", `수원역 → ${dest} 자동차 ${min}분(${km}km), 상한 ${lim}분`);
+  const REPLAY = {};
+  {
+    const [s1, s2] = REAL;
+    const yebo = { posting_key: "y1", company_name_raw: "예금보험공사", title: "제28기 동계 대학생인턴 모집 안내", deadline_at: "2026-11-20" };
+    REPLAY[norm(s1.request)] = { log: s1, result: {
+      recommended: [rc(byPid("306815"), [dchk("2026-11-25", 4), chk("고용형태", "pass", "정규직, 인턴 중 정규직 포함"), cchk("해양수산과학기술진흥원", 44, 30.4, 60)], "2026-11-21")], conditional: [],
+      excluded: [rc(byPid("307001"), [cchk("한국조세재정연구원", 105, 111.1, 60)]), rc(yebo, [chk("마감", "fail", "마감까지 0일 남아 준비 4일이 부족함(마감 2026-11-20)"), chk("고용형태", "fail", "고용형태 인턴, 희망 정규직 아님")])],
+      excluded_total: 49, replans: [], stopped_reason: null, tool_failures: [] } };
+    const ex = (pid, dest, min, km) => rc(byPid(pid), [cchk(dest, min, km, 70)]);
+    REPLAY[norm(s2.request)] = { log: s2, result: {
+      recommended: [rc(byPid("306748"), [dchk("2026-11-24", 3), cchk("한국의료기기안전정보원", 60, 35.4, 70)], "2026-11-21"), rc(byPid("306906"), [dchk("2026-11-25", 3), cchk("해양환경공단 본사", 59, 39.6, 70)], "2026-11-22"),
+        rc(byPid("306816"), [dchk("2026-11-25", 3), cchk("한국도로교통공단 용인운전면허시험장", 33, 14.8, 70)], "2026-11-22"), rc(byPid("306815"), [dchk("2026-11-25", 3), cchk("해양수산과학기술진흥원", 43, 30.4, 70)], "2026-11-22")],
+      conditional: [rc(byPid("307163"), [dchk("2026-11-25", 3), chk("통근", "unknown", "통근 시간을 확인하지 못함(도착지 '(재)우체국물류지원단'를 카카오 지도에서 찾지 못했습니다.). 상한 70분 기준으로 직접 확인할 것")], "2026-11-22")],
+      excluded: [ex("307086", "대한적십자사 혈액관리본부", 96, 105.7), ex("307026", "국립중앙의료원", 82, 41.7), ex("306847", "서울대학교병원", 87, 45.3), ex("306841", "한국건강가정진흥원", 74, 42.2), ex("306791", "한국산업은행 본점", 79, 38.5), ex("306900", "남원상록GC", 174, 236.8)],
+      excluded_total: 23, replans: s2.events.filter((e) => e.event === "replan").map((e) => ({ detail: e.payload.detail })), stopped_reason: null, tool_failures: [{ tool: "search_postings" }, { tool: "get_commute" }] } };
+  }
+  function replay(rp, chatId) {
+    const sid = rid(), cid = chatId || rid(), src = rp.log.events;
+    const t0 = new RealDate(src[0].ts).getTime(), base = clock + 1000;
+    const p2 = (n, w = 2) => String(n).padStart(w, "0");
+    const fmt = (t) => { const d = new RealDate(t); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}.${p2(d.getMilliseconds(), 3)}`; };
+    const ev = src.map((e) => ({ ...e, session_id: sid, ts: fmt(base + new RealDate(e.ts).getTime() - t0), payload: e.event === "session.start" ? { ...e.payload, chat_id: cid } : e.payload }));
+    clock = base + new RealDate(src[src.length - 1].ts).getTime() - t0;
+    chats[cid] = { ...rp.log.conditions };
+    const out = finish(sid, cid, rp.log.intent, rp.log.answer.replace(/\*\*/g, ""), rp.log.conditions, rp.result, ev);
+    out.replayed = true;
+    return out;
+  }
+
+  const LABEL = { region: "지역", recruit_type: "신입/경력", keyword: "키워드", employment_type: "고용형태", deadline_before: "마감 기한", origin: "출발지", max_commute_min: "통근 상한(분)", prep_days: "준비 일수", certificates: "자격증", work_time: "작업 시간" };
+
+  function runKnowledge(message, sid, cid, cond, ev, emit, enter, exit) {
+    const low = message.toLowerCase();
+    const hit = Object.entries(KB_ALIAS).find(([, al]) => al.some((a) => low.includes(a)))?.[0];
+    enter("plan"); emit("plan", { replan: false, steps: [{ tool: "search_knowledge", args: { query: message, k: 4 }, why: "근거 문서 검색" }], reason: "기술 용어 질문 → 기술 문서 검색만 실행" }); exit("plan", 0);
+    enter("execute");
+    emit("tool.call", { tool: "search_knowledge", args: { query: message, k: 4 } });
+    const order = hit ? [hit, ...(KB_REL[hit] || [])] : [];
+    const titles = order.slice(0, 4);
+    emit("tool.result", { tool: "search_knowledge", ok: true, ms: 312, count: titles.length, titles }, 312);
+    exit("execute", 312);
+    enter("judge"); emit("judge", { kind: "knowledge", hits: titles.length, grounded: !!hit }); exit("judge", 1);
+    enter("respond"); emit("llm.answer", { ok: true, ms: 1400 }, 1400); exit("respond", 1400);
+    emit("session.end", { ms: 3600, intent: "knowledge", replans: 0 });
+    if (!hit) {
+      const answer = "색인된 기술 문서에서 이 질문의 근거를 찾지 못해 답하지 않았습니다. 근거 없이 지어내지 않습니다.";
+      return finish(sid, cid, "knowledge", answer, cond, { knowledge: { status: "NO_HIT", message: "유사한 문서가 없습니다", sources: [], notice: "데모 색인에는 쿠버네티스·도커·파이썬·카프카·리액트·스프링·레디스·PostgreSQL·랭체인·깃·REST 문서만 있습니다." } }, ev);
+    }
+    const first = KB[hit].split(/(?<=다\.)\s*/).slice(0, 3).join(" ");
+    const sources = titles.map((t, i) => ({ rank: i + 1, title: t, source_type: "wiki", source: "한국어 위키백과", url: `https://ko.wikipedia.org/wiki/${encodeURIComponent(t.replace(/ /g, "_"))}`, collected_at: "2026-11-19", score: +(0.82 - i * 0.07).toFixed(2), excerpt: KB[t].slice(0, 120), cited: i === 0 }));
+    const answer = `${first} [1]\n\n공고 우대사항에 이 기술이 나왔다면, 실무에서 바로 써 본 경험(배포·운영·장애 대응)을 자소서에 구체적으로 적는 것이 좋습니다.\n\n근거 문서\n[1] ${hit} — 한국어 위키백과`;
+    return finish(sid, cid, "knowledge", answer, cond, { knowledge: { status: "OK", message: "", sources, notice: "근거 문서는 위키백과 도입부입니다. 최신 버전·세부 사항은 공식 문서를 확인하세요." } }, ev);
+  }
+
+  function runSearch(sid, cid, c, ev, emit, enter, exit, mode) {
+    const pw = mode === "pw";
+    const checksOf = {}, detailDone = {}, commuteCache = {}, fixes = {};
+    const failures = [], replansOut = [];
+    let stopped = null, busyRes = null, relaxed = { ...c };
+    const condText = Object.entries(c).map(([k, v]) => `${LABEL[k] || k}: ${k === "employment_type" ? EMP_KO[v] : Array.isArray(v) ? v.join(", ") : v}`).join(", ");
+    const steps = (first) => [
+      ...(first ? [{ tool: "search_postings", args: { ...(relaxed.region && { region: relaxed.region }), ...(relaxed.recruit_type && { recruit_type: relaxed.recruit_type }), ...(relaxed.keyword && { keyword: relaxed.keyword }), ...(relaxed.deadline_before && { deadline_before: relaxed.deadline_before }), include_greenhouse: true, limit: 50 }, why: first === "relax" ? "완화한 조건으로 후보 다시 확보" : "후보 공고 확보" }] : []),
+      ...(c.work_time && first === true ? [{ tool: "get_free_busy", args: { date: TODAY, end_date: addDays(TODAY, 60) }, why: "작업 시간대와 달력 일정 대조" }] : []),
+      { tool: "get_posting_detail", args: "후보 공고의 source_id, source_posting_id", why: "응시자격·우대조건 확인" },
+      ...(c.origin ? [{ tool: "get_commute", args: `출발지 ${c.origin} → 후보 기관 본사`, why: "통근 시간 확인" }] : []),
+    ];
+    const pwTasks = (st) => emit("planner.tasks", { tasks: st.map((s) => ({ tool: s.tool, fixed: typeof s.args === "object" ? Object.keys(s.args) : s.tool === "get_commute" ? ["origin"] : ["source_id", "source_posting_id"] })), blocked: [] });
+
+    enter("plan");
+    let st = steps(true);
+    emit("plan", { replan: false, steps: st, reason: `조건(${condText || "없음"})으로 후보를 찾고, 상위 5건의 상세${c.origin ? "·통근" : ""}을 확인한다` });
+    if (pw) pwTasks(st);
+    exit("plan", 0);
+
+    let pool = [], cursor = 0, replans = 0, needSearch = true;
+    const pwResults = [];
+    while (true) {
+      enter("execute");
+      let execMs = 0;
+      if (needSearch) {
+        const args = st[0].args;
+        emit("tool.call", { tool: "search_postings", args });
+        const ms = 700 + Math.random() * 600 | 0; execMs += ms;
+        pool = P.filter((p) => (!p.deadline_at || p.deadline_at >= TODAY) && match(p, relaxed));
+        pool.sort((a, b) => (a.deadline_at ? 0 : 1) - (b.deadline_at ? 0 : 1) || String(a.deadline_at).localeCompare(String(b.deadline_at)));
+        cursor = 0; needSearch = false;
+        if (!pool.length) {
+          emit("tool.result", { tool: "search_postings", ok: false, ms, code: "NO_DATA", message: `조건에 맞는 진행 중 공고가 없습니다. 조건: ${Object.entries(relaxed).filter(([k]) => ["region", "recruit_type", "keyword", "deadline_before"].includes(k)).map(([k, v]) => `${LABEL[k]} ${v}`).join(", ")}` }, ms);
+          failures.push({ tool: "search_postings", code: "NO_DATA" });
+        } else {
+          const gh = pool.filter((p) => !p.deadline_at).length;
+          emit("tool.result", { tool: "search_postings", ok: true, ms, count: pool.length, total_matched: pool.length, notes: ["잡알리오 API는 지역·채용구분·마감일 조건을 받지 않아, 진행 중 공고 전체를 받아 코드가 걸렀습니다.", ...(gh ? [`Greenhouse 공고 ${gh}건은 마감일이 없어 '마감 미확인'입니다.`] : [])] }, ms);
+        }
+        if (c.work_time && !busyRes) {
+          emit("tool.call", { tool: "get_free_busy", args: { date: TODAY, end_date: addDays(TODAY, 60) } });
+          busyRes = BUSY.filter((b) => b[0] >= TODAY);
+          emit("tool.result", { tool: "get_free_busy", ok: true, ms: 85, date_from: TODAY, date_to: addDays(TODAY, 60), busy_count: busyRes.length }, 85);
+          execMs += 85;
+        }
+        // 1차 판단(목록 값만): 마감·고용형태
+        for (const p of pool) checksOf[p.posting_key] = screen(p, c);
+      }
+      // 1차에서 걸러지지 않은 후보 중 다음 5건을 상세·통근 확인
+      const live = pool.filter((p) => !checksOf[p.posting_key].some((x) => x.status === "fail") && !detailDone[p.posting_key]);
+      const batch = live.slice(0, 5);
+      for (const p of batch) {
+        detailDone[p.posting_key] = true;
+        const dargs = { source_id: p.source_id, source_posting_id: p.source_posting_id };
+        emit("tool.call", { tool: "get_posting_detail", args: dargs });
+        const dms = 110 + Math.random() * 40 | 0; execMs += dms;
+        emit("tool.result", { tool: "get_posting_detail", ok: true, ms: dms, posting_key: p.posting_key, company: p.company_name_raw, unknown_fields: p.deadline_at ? [] : ["deadline_at"] }, dms);
+        const ck = checksOf[p.posting_key];
+        let cm = null;
+        if (c.origin) {
+          const key = `${c.origin}|${p.company_name_raw}`;
+          if (commuteCache[key]) { emit("tool.cache_hit", { tool: "get_commute", args: { origin: c.origin, destination: p.company_name_raw } }); cm = commuteCache[key]; }
+          else {
+            let dest = fixes[p.company_name_raw] || p.company_name_raw;
+            emit("tool.call", { tool: "get_commute", args: { origin: c.origin, destination: dest } });
+            cm = commute(p, c.origin, dest); execMs += cm.ms;
+            emit("tool.result", cm.ok ? { tool: "get_commute", ok: true, ms: cm.ms, destination: cm.dest, duration_min: cm.min, distance_km: cm.km } : { tool: "get_commute", ok: false, ms: cm.ms, code: "NO_DATA", message: cm.message }, cm.ms);
+            if (!cm.ok) {
+              failures.push({ tool: "get_commute", code: "NO_DATA" });
+              if (pw) {
+                if (cm.kind === "dest" && p._fix) {
+                  emit("worker.decision", { by: "llm", tool: "get_commute", code: "NO_DATA", action: "retry", args_after: { origin: c.origin, destination: p._fix.name }, reason: "도착지 이름에서 괄호와 기관명을 제거하여 다시 시도합니다. 출발지는 고정 인자라 그대로 둡니다." }, 700);
+                  fixes[p.company_name_raw] = p._fix.name;
+                  emit("tool.call", { tool: "get_commute", args: { origin: c.origin, destination: p._fix.name } });
+                  cm = commute(p, c.origin, p._fix.name); execMs += cm.ms + 700;
+                  emit("tool.result", cm.ok ? { tool: "get_commute", ok: true, ms: cm.ms, destination: cm.dest, duration_min: cm.min, distance_km: cm.km } : { tool: "get_commute", ok: false, ms: cm.ms, code: "NO_DATA", message: cm.message }, cm.ms);
+                  pwResults.push({ status: cm.ok ? "done" : "failed", revised: true });
+                } else {
+                  emit("worker.decision", { by: "rule", tool: "get_commute", code: "NO_DATA", action: "skip", reason: "출발지는 사용자가 정한 고정 인자라 Worker가 고치지 않음 → 이 후보의 통근은 '확인 필요'로 남김" });
+                  pwResults.push({ status: "skipped" });
+                }
+              }
+            } else if (pw) pwResults.push({ status: "done" });
+            commuteCache[key] = cm;
+          }
+        }
+        ck.push(...detailChecks(p, cm, c));
+        if (c.work_time) ck.push(...scheduleCheck(p, c, busyRes));
+      }
+      exit("execute", execMs);
+      if (pw) emit("worker.report", { results: [...batch.map(() => ({ status: "done" })), ...pwResults.splice(0)], requests: pool.length ? [] : [{ type: "replan", reason: "검색 결과 없음" }] });
+
+      // 판단
+      enter("judge");
+      const examined = pool.filter((p) => detailDone[p.posting_key]);
+      const v = (p) => verdict(checksOf[p.posting_key]);
+      const rec = examined.filter((p) => v(p) === "recommended"), con = examined.filter((p) => v(p) === "conditional");
+      const exc = pool.filter((p) => v(p) === "excluded");
+      emit("judge", { recommended: rec.length, conditional: con.length, excluded: exc.length, examined: examined.length });
+      const vv = judgeEvents(ev);
+      emit("verify", { by: "logging_agent", status: vv.status, codes: vv.codes });
+      exit("judge", 2);
+
+      if (rec.length + con.length > 0) break;
+      // 재계획 (최대 3회)
+      if (replans >= 3) { stopped = "재계획 상한(3회)에 닿아 멈춤. 지금까지 확인한 결과로 답합니다."; emit("replan.stop", { reason: stopped }); break; }
+      let r;
+      if (!pool.length) {
+        const field = ["keyword", "employment_type", "recruit_type", "deadline_before"].find((f) => relaxed[f]);
+        if (!field) { stopped = "풀 수 있는 조건이 없어 멈춤"; emit("replan.stop", { reason: stopped }); break; }
+        const before = relaxed[field]; delete relaxed[field]; needSearch = true;
+        r = { count: ++replans, limit: 3, cause: "조건에 맞는 공고가 검색되지 않음", requested_by: "judge", strategy: "relax", field, before, after: null, detail: `${LABEL[field]} 조건(${field === "employment_type" ? EMP_KO[before] : before})을 풀고 다시 검색` };
+      } else if (live.length > batch.length) {
+        r = { count: ++replans, limit: 3, cause: "확인한 후보가 모두 제약을 충족하지 못함", requested_by: "judge", strategy: "next_batch", detail: "다음 후보 5건 확인(검색은 다시 하지 않음)" };
+      } else { stopped = "더 확인할 후보가 없어 멈춤"; emit("replan.stop", { reason: stopped }); break; }
+      enter("plan");
+      emit("replan", r);
+      replansOut.push({ detail: r.detail });
+      st = steps(r.strategy === "relax" ? "relax" : false);
+      emit("plan", { replan: true, steps: st, reason: r.detail });
+      if (pw) emit("planner.tasks", { rebuild: r.detail, tasks: st.map((s) => ({ tool: s.tool, fixed: [] })) });
+      exit("plan", 0);
+    }
+
+    // 응답
+    enter("respond");
+    const examined = pool.filter((p) => detailDone[p.posting_key]);
+    const card = (p) => ({ posting_key: p.posting_key, company: p.company_name_raw, title: p.title, url: p.url, deadline_at: p.deadline_at, checks: checksOf[p.posting_key], evidence: evidenceOf(p, checksOf[p.posting_key]), suggested_date: suggested(checksOf[p.posting_key]) });
+    const recommended = examined.filter((p) => verdict(checksOf[p.posting_key]) === "recommended").map(card);
+    const conditional = examined.filter((p) => verdict(checksOf[p.posting_key]) === "conditional").map(card);
+    const excludedAll = pool.filter((p) => verdict(checksOf[p.posting_key]) === "excluded");
+    const excluded = excludedAll.slice(0, 12).map(card);
+    const result = { recommended, conditional, excluded, excluded_total: excludedAll.length, replans: replansOut, stopped_reason: stopped, tool_failures: failures, examined: examined.length };
+    emit("llm.answer", { ok: true, ms: 1700 }, 1700);
+    exit("respond", 1700);
+    const vEnd = judgeEvents(ev);
+    emit("session.end", { ms: ev.reduce((a, e) => a + (e.event === "step.exit" ? e.payload.ms : 0), 0), intent: "search", replans });
+    return finish(sid, cid, "search", answerText(result, c, relaxed, vEnd), c, result, ev);
+  }
+
+  function match(p, c) {
+    if (c.region && !p.locations.some((l) => l.includes(c.region))) return false;
+    if (c.recruit_type === "신입" && !["new", "new_or_experienced", "any"].includes(p.experience_level)) return false;
+    if (c.recruit_type === "경력" && !["experienced", "new_or_experienced", "any"].includes(p.experience_level)) return false;
+    if (c.keyword && !`${p.title} ${p.company_name_raw} ${p.ncs.join(" ")} ${p._q}`.toLowerCase().includes(c.keyword.toLowerCase())) return false;
+    if (c.deadline_before && p.deadline_at && p.deadline_at > c.deadline_before) return false;
+    return true;
+  }
+  function chk(name, status, basis, extra = {}) { return { name, status, basis, ...extra }; }
+  function screen(p, c) {
+    const out = [];
+    if (p.deadline_at) {
+      const left = dayN(p.deadline_at);
+      if (c.prep_days) {
+        const latest = addDays(p.deadline_at, -c.prep_days);
+        out.push(left >= c.prep_days ? chk("마감", "pass", `마감 ${p.deadline_at}(D-${left}) - 준비 ${c.prep_days}일 = 늦어도 ${latest}에 시작`, { latest_start: latest }) : chk("마감", "fail", `마감까지 ${left}일 남아 준비 ${c.prep_days}일이 부족함(마감 ${p.deadline_at})`));
+      } else out.push(chk("마감", "pass", `마감 ${p.deadline_at}(D-${left}). 준비 기간을 알려 주면 시작해야 할 날을 계산함`));
+    } else {
+      out.push(c.prep_days ? chk("마감", "unknown", `API에 마감일이 없어 마감 미확인. 오늘부터 준비 ${c.prep_days}일이면 목표 제출일 ${addDays(TODAY, c.prep_days)}, 원문에서 마감을 확인할 것`) : chk("마감", "unknown", "API에 마감일이 없어 마감 미확인. 공고 원문에서 마감을 확인할 것"));
+    }
+    if (c.employment_type) {
+      const want = EMP_KO[c.employment_type], have = p.employment_types.map((t) => EMP_KO[t]).join(", ");
+      out.push(p.employment_types.includes(c.employment_type) ? chk("고용형태", "pass", `${have} 중 ${want} 포함`) : chk("고용형태", "fail", `고용형태 ${have}, 희망 ${want} 아님`));
+    }
+    return out;
+  }
+  function commute(p, origin, dest) {
+    const ms = 380 + Math.random() * 700 | 0;
+    if (!ORIGINS.includes(origin)) return { ok: false, ms: 95, kind: "origin", message: `출발지 '${origin}'를 카카오 지도에서 찾지 못했습니다. 비슷한 장소로 대신하지 않습니다. (데모 데이터의 출발지: ${ORIGINS.join("·")})` };
+    let v = p._c?.[origin], name = p._c?.[origin]?.[2] || p.company_name_raw;
+    if (!p._c) {
+      if (p._fix && dest === p._fix.name) { v = p._fix[origin]; name = p._fix.name; }
+      else return { ok: false, ms: 104, kind: "dest", message: `도착지 '${dest}'를 카카오 지도에서 찾지 못했습니다. 비슷한 장소로 대신하지 않습니다.` };
+    }
+    return { ok: true, ms, min: v[0], km: v[1], dest: name, origin };
+  }
+  function detailChecks(p, cm, c) {
+    const out = [];
+    if (c.origin && c.max_commute_min) {
+      if (!cm) out.push(chk("통근", "unknown", "통근 시간을 조회하지 않음"));
+      else if (!cm.ok) out.push(chk("통근", "unknown", `통근 시간을 확인하지 못함(${cm.message.split(" 비슷한")[0]}). 상한 ${c.max_commute_min}분 기준으로 직접 확인할 것`));
+      else out.push(chk("통근", cm.min <= c.max_commute_min ? "pass" : "fail", `${c.origin} → ${cm.dest} 자동차 ${cm.min}분(${cm.km}km), 상한 ${c.max_commute_min}분`));
+    } else if (c.origin && cm?.ok) out.push(chk("통근", "pass", `자동차 ${cm.min}분(상한 없음, 참고용)`));
+    if (c.certificates?.length) {
+      const text = p._q.replace(/\s/g, "");
+      const hits = c.certificates.filter((x) => text.includes(x.replace(/\s/g, "")));
+      out.push(hits.length ? chk("자격", "pass", `응시자격·우대조건에 ${hits.join(", ")} 언급 있음`) : chk("자격", "unknown", `응시자격·우대조건에 ${c.certificates.join(", ")} 언급 없음. 필수 여부는 원문 확인`));
+    }
+    return out;
+  }
+  function freeDays(from, to, wt) {
+    const [s, e] = wt.split("-"), out = [];
+    for (let d = from; d <= to; d = addDays(d, 1)) if (!BUSY.some((b) => b[0] === d && b[1] < e && s < b[2])) out.push(d);
+    return out;
+  }
+  function scheduleCheck(p, c, busy) {
+    const slot = c.work_time.replace("-", "~"), need = c.prep_days;
+    if (!busy) return [chk("일정", "unknown", "달력을 조회하지 않아 일정은 반영하지 않음")];
+    if (p.deadline_at) {
+      const last = addDays(p.deadline_at, -1), free = freeDays(TODAY, last, c.work_time), total = Math.max(dayN(last) + 1, 0);
+      if (!need) return [chk("일정", "pass", `마감 전 ${total}일 중 ${slot}이 비는 날 ${free.length}일. 준비 기간을 알려 주면 충족 여부를 판단함`)];
+      if (free.length >= need) { const latest = free[free.length - need]; return [chk("일정", "pass", `마감 전 ${total}일 중 ${slot}이 비는 날 ${free.length}일 ≥ 준비 ${need}일, 달력 기준 늦어도 ${latest}에 시작`, { latest_start: latest })]; }
+      return [chk("일정", "fail", `마감 전 ${slot}이 비는 날이 ${free.length}일뿐이라 준비 ${need}일이 부족함(달력 일정과 겹치는 날 ${total - free.length}일)`)];
+    }
+    if (!need) return [chk("일정", "unknown", "마감 미확인이고 준비 기간도 없어 일정은 판단하지 않음")];
+    const free = freeDays(TODAY, addDays(TODAY, 60), c.work_time);
+    return [chk("일정", "unknown", `마감 미확인. ${slot}이 비는 날 ${need}일을 채우면 목표 제출일 ${addDays(free[need - 1], 1)}(달력 일정 반영)`)];
+  }
+  const verdict = (ck) => ck.some((x) => x.status === "fail") ? "excluded" : ck.some((x) => x.status === "unknown") ? "conditional" : "recommended";
+  function suggested(ck) {
+    const s = [...ck].sort((a, b) => (a.name !== "일정") - (b.name !== "일정")).find((x) => x.latest_start);
+    return s ? (s.latest_start < TODAY ? TODAY : s.latest_start) : TODAY;
+  }
+  function evidenceOf(p, ck) {
+    const ev = [{ tool: "search_postings", value: `마감 ${p.deadline_at || "미확인"}, 지역 ${p.locations.join("·")}` }];
+    if (ck.some((x) => ["통근", "자격"].includes(x.name)) || ck.length > 2) ev.push({ tool: "get_posting_detail", value: p.deadline_at ? "미확인 항목 없음" : "마감일 없음(deadline_at)" });
+    const cm = ck.find((x) => x.name === "통근");
+    if (cm) ev.push({ tool: "get_commute", value: cm.status === "unknown" ? "확인 실패" : cm.basis.split(", 상한")[0].replace(/^.*→ /, "") });
+    const sc = ck.find((x) => x.name === "일정");
+    if (sc) ev.push({ tool: "get_free_busy", value: sc.basis.split(",")[0] });
+    return ev;
+  }
+  function answerText(r, c, relaxed, v) {
+    const L = [];
+    const brief = (p) => {
+      const b = [], g = (n) => p.checks.find((x) => x.name === n);
+      b.push(p.deadline_at ? `마감 ${p.deadline_at}(D-${dayN(p.deadline_at)})` : "마감일은 데이터에 없어 미확인");
+      const cm = g("통근"), q = g("자격"), sc = g("일정"), em = g("고용형태");
+      if (em?.status === "pass") b.push(em.basis.replace(/^.* 중 /, "").replace(" 포함", " 채용 포함"));
+      if (cm) { const mm = cm.basis.match(/자동차 (\d+)분\(([\d.]+)km\), 상한 (\d+)분/); b.push(mm ? `${c.origin}에서 자동차 ${mm[1]}분(${mm[2]}km, 상한 ${mm[3]}분)` : cm.status === "unknown" ? "통근 시간은 확인하지 못함" : cm.basis); }
+      if (q) b.push(q.status === "pass" ? q.basis.replace("응시자격·우대조건에 ", "우대조건에 ") : `${c.certificates.join(", ")} 언급이 없어 필수 여부는 원문 확인`);
+      if (sc) { const mm = sc.basis.match(/비는 날 (\d+)일/); b.push(mm && sc.status === "pass" ? `${c.work_time.replace("-", "~")}이 비는 날 ${mm[1]}일` : sc.basis); }
+      const st = [...p.checks].sort((a, b2) => (a.name !== "일정") - (b2.name !== "일정")).find((x) => x.latest_start);
+      return b.join(", ") + (st ? `. 늦어도 ${st.latest_start}에 시작` : "") + ".";
+    };
+    for (const p of r.recommended.slice(0, 5)) L.push(`- 추천 — ${p.company}, 「${p.title}」: ${brief(p)}`);
+    for (const p of r.conditional.slice(0, 4)) L.push(`- 확인 필요 — ${p.company}, 「${p.title}」: ${brief(p)}`);
+    if (!r.recommended.length && !r.conditional.length) L.push("- 조건을 모두 충족하는 공고를 찾지 못했습니다.");
+    for (const p of r.excluded.slice(0, 2)) L.push(`- 제외 예시 — ${p.company}, 「${p.title}」: ${p.checks.filter((x) => x.status === "fail").map((x) => x.basis).join("; ")}.`);
+    if (c.keyword && !relaxed.keyword) L.push(`- 유의: ${c.keyword} 조건에 맞는 진행 중 공고가 없어 키워드를 풀어 다시 찾았습니다. 추천 공고의 ${c.keyword} 직무 여부는 확인되지 않았습니다.`);
+    if (r.replans.length) L.push(`- 재계획: ${r.replans.map((x) => x.detail).join(" → ")}.`);
+    if (r.tool_failures.some((f) => f.tool === "get_commute")) L.push("- 확인 실패: 통근 시간을 확인하지 못한 공고는 지어내지 않고 '확인 필요'로 남겼습니다.");
+    let s = L.join("\n") + "\n\n※ 지원 전 공고 원문을 확인하세요. 통근 시간은 검색된 기관 위치(대개 본사) 기준 자동차 경로입니다.";
+    if (v.status === "경고") s += `\n※ 실행 점검(로깅 Agent): ${v.codes.join(", ")} 경고가 있어 결과가 불완전할 수 있습니다. 실행 로그에서 원인을 확인하세요.`;
+    return s;
+  }
+  function finish(sid, cid, intent, answer, cond, result, ev) {
+    sessions.set(sid, { events: ev });
+    return { chat_id: cid, run_id: sid, intent, answer, conditions: cond, result, error: null, trace: ev };
+  }
+
+  // ── 달력 개요 ──
+  function overview(q) {
+    const month = q.get("month"), [y, m] = month.split("-").map(Number);
+    const first = new RealDate(y, m - 1, 1), dim = new RealDate(y, m, 0).getDate();
+    const region = q.get("region"), rt = q.get("recruit_type"), ncs = q.get("ncs"), kw = q.get("keyword"), prep = +q.get("prep_days") || 0, plan = q.get("plan");
+    const emp = q.get("employment") ? q.get("employment").split(",") : null;
+    const planned = new Set(plans.map((p) => p.posting_key));
+    const ok = (p) => (!region || p.locations.some((l) => l.includes(region))) && (!rt || (rt === "신입" ? p.experience_level !== "experienced" : p.experience_level !== "new"))
+      && (!ncs || p.ncs.includes(ncs)) && (!kw || `${p.title} ${p.company_name_raw}`.toLowerCase().includes(kw.toLowerCase())) && (!emp || emp.some((e) => p.employment_types.includes(e)))
+      && (!plan || planned.has(p.posting_key) === (plan === "with"));
+    const days = {}; const day = (d) => (days[d] ||= { deadlines: [], plans: [], busy: [] });
+    const active = P.filter((p) => !p.deadline_at || p.deadline_at >= TODAY);
+    const fr = {}, fn = {};
+    active.forEach((p) => { p.locations.forEach((l) => (fr[l] = (fr[l] || 0) + 1)); p.ncs.forEach((n) => (fn[n] = (fn[n] || 0) + 1)); });
+    const brief = (p) => ({ posting_key: p.posting_key, source_id: p.source_id, title: p.title, company_name_raw: p.company_name_raw, experience_level: p.experience_level, employment_types: p.employment_types, locations: p.locations, deadline_at: p.deadline_at, url: p.url, ncs: p.ncs, has_plan: planned.has(p.posting_key) });
+    let inMonth = 0;
+    const dated = active.filter((p) => p.deadline_at && ok(p) && (!prep || dayN(p.deadline_at) >= prep));
+    dated.forEach((p) => { if (p.deadline_at.startsWith(month)) { inMonth++; day(p.deadline_at).deadlines.push(brief(p)); } });
+    plans.filter((p) => p.plan_date.startsWith(month)).forEach((p) => day(p.plan_date).plans.push(planOut(p)));
+    BUSY.filter((b) => b[0].startsWith(month)).forEach((b) => day(b[0]).busy.push({ start: b[1], end: b[2] }));
+    const undated = active.filter((p) => !p.deadline_at && ok(p)).map(brief);
+    return { month, today: TODAY, first_weekday: (first.getDay() + 6) % 7, days_in_month: dim, days, undated, undated_total: undated.length,
+      totals: { postings: dated.length + undated.length, deadlines_in_month: inMonth, plans: Object.values(days).reduce((a, v) => a + v.plans.length, 0), busy: Object.values(days).reduce((a, v) => a + v.busy.length, 0) },
+      facets: { regions: Object.entries(fr).sort((a, b) => b[1] - a[1]), ncs: Object.entries(fn).sort((a, b) => b[1] - a[1]) }, errors: [], backend: "local" };
+  }
+
+  // ── 라우터 ──
+  const json = (status, body) => new Response(body === null ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+  async function route(method, path, body) {
+    const [p, qs] = path.split("?"); const q = new URLSearchParams(qs || ""); let m;
+    if (p === "/api/health") return json(200, { ok: true, logging_agent: true, keys: { GMS_API_KEY: true, GMS_BASE_URL: true, JOBALIO_KEY: true, KAKAO_REST_KEY: true }, calendar: "local", calendar_error: null, knowledge_chunks: 12, agent_mode: "single", worker_llm: true });
+    if (p === "/api/chat" && method === "POST") {
+      await sleep(250);
+      return json(200, runChat(body.message, body.chat_id, body.mode));
+    }
+    if (p === "/api/plans" && method === "GET") return json(200, [...plans].sort((a, b) => (a.plan_date + a.start_time).localeCompare(b.plan_date + b.start_time)).map(planOut));
+    if (p === "/api/plans" && method === "POST") {
+      if (!body.title || !body.plan_date || !/^\d\d:\d\d$/.test(body.start_time || "") || !/^\d\d:\d\d$/.test(body.end_time || "")) return json(422, { detail: "입력값을 확인하세요." });
+      if (body.start_time >= body.end_time) return json(422, { detail: "종료 시각은 시작 시각보다 늦어야 합니다." });
+      const now = nowIso();
+      const plan = { task: null, posting_key: null, company: null, posting_title: null, deadline_at: null, url: null, memo: null, ...body, plan_id: ++planSeq, calendar_event_id: null, created_at: now, updated_at: now };
+      plans.push(plan);
+      return json(201, saved(plan, "저장"));
+    }
+    if ((m = p.match(/^\/api\/plans\/(\d+)\/calendar$/)) && method === "POST") {
+      const plan = plans.find((x) => x.plan_id === +m[1]); if (!plan) return json(404, { detail: "그런 지원 계획이 없습니다." });
+      if (plan.calendar_event_id) return json(409, { detail: "이미 달력에 등록한 계획입니다." });
+      plan.calendar_event_id = `local-${plan.plan_id}`;
+      const r = { plan_id: plan.plan_id, event_id: plan.calendar_event_id, summary: plan.title, start: `${plan.plan_date}T${plan.start_time}:00`, end: `${plan.plan_date}T${plan.end_time}:00`, backend: "로컬 데모" };
+      const s = sessions; const id = rid(); clock += 1000;
+      s.set(id, { events: [{ event: "session.start", session_id: id, ts: ts(), payload: { user: `[달력 등록] 계획 #${plan.plan_id}` } }, { event: "tool.call", session_id: id, ts: ts(1), payload: { tool: "create_calendar_event", args: { plan_id: plan.plan_id } } }, { event: "tool.result", session_id: id, ts: ts(40), payload: { tool: "create_calendar_event", ok: true, ms: 40, plan_id: plan.plan_id } }, { event: "session.end", session_id: id, ts: ts(1), payload: { ms: 42 } }] });
+      return json(200, r);
+    }
+    if ((m = p.match(/^\/api\/plans\/(\d+)$/))) {
+      const plan = plans.find((x) => x.plan_id === +m[1]); if (!plan) return json(404, { detail: "그런 지원 계획이 없습니다." });
+      if (method === "GET") return json(200, planOut(plan));
+      if (method === "DELETE") { plans.splice(plans.indexOf(plan), 1); return json(204, null); }
+      if (method === "PATCH") {
+        const merged = { ...plan, ...body };
+        if (merged.start_time >= merged.end_time) return json(422, { detail: "수정한 값이 올바르지 않습니다(종료 시각은 시작 시각보다 늦어야 합니다)." });
+        Object.assign(plan, body, { updated_at: nowIso() });
+        return json(200, saved(plan, "수정"));
+      }
+    }
+    if (p === "/api/calendar/overview") { await sleep(250); return json(200, overview(q)); }
+    if (p === "/api/logs" && method === "GET") return json(200, [...sessions].map(([id, s]) => sessionSummary(id, s)).sort((a, b) => b.started.localeCompare(a.started)));
+    if ((m = p.match(/^\/api\/logs\/([^/]+)\/anomaly$/))) { const s = sessions.get(m[1]); return json(200, { session_id: m[1], verdict: judgeEvents(s ? s.events : []), diagnosis: diagnoses[m[1]] || null }); }
+    if ((m = p.match(/^\/api\/logs\/([^/]+)\/diagnose$/)) && method === "POST") {
+      const s = sessions.get(m[1]); if (!s) return json(404, { detail: "실행 로그가 없습니다." });
+      const v = judgeEvents(s.events); await sleep(900);
+      if (v.status === "경고") diagnoses[m[1]] = { ok: true, diagnosed_at: nowIso(), text: diagnoseText(v) + " (데모: 실제 앱은 이 문장을 LLM이 씁니다)" };
+      return json(200, { session_id: m[1], verdict: v, diagnosis: diagnoses[m[1]] || null });
+    }
+    if ((m = p.match(/^\/api\/logs\/([^/]+)$/))) {
+      const s = sessions.get(m[1]); if (!s) return json(404, { detail: "실행 로그가 없습니다." });
+      if (method === "DELETE") { sessions.delete(m[1]); return json(204, null); }
+      return json(200, { session_id: m[1], events: s.events });
+    }
+    return json(404, { detail: "데모에 없는 요청입니다." });
+  }
+  function saved(plan, verb) {
+    const ov = overlapIds(plan).map((id) => planOut(plans.find((x) => x.plan_id === id)));
+    const msg = ov.length ? `${verb}했습니다. 같은 날 시간이 겹치는 계획 ${ov.length}건이 있습니다: ${ov.map((o) => `${o.title}(${o.start_time}~${o.end_time})`).join(", ")}` : `${verb}했습니다.`;
+    return { plan: planOut(plan), overlaps: ov, message: msg };
+  }
+  window.condValue = (k, v) => k === "employment_type" ? (EMP_KO[v] || v) : k === "deadline_before" ? `${v}까지` : k === "work_time" ? String(v).replace("-", "~") : Array.isArray(v) ? v.join(", ") : v;
+  window.fetch = async (url, opts = {}) => {
+    const path = String(url).replace(/^https?:\/\/[^/]+/, "");
+    let body = null; try { body = opts.body ? JSON.parse(opts.body) : null; } catch { /* 본문 없음 */ }
+    return route((opts.method || "GET").toUpperCase(), path, body);
+  };
+})();
+
+</script>
+    <script>
+// 채용 지원 플래너 화면. 모든 데이터는 백엔드 API에서 가져온다.
+// /ui/ 로 열면 같은 서버, 5500 포트로 따로 열면 localhost:8000 을 부른다.
+const API = location.port === "8000" ? "" : "http://localhost:8000";
+
+const $ = (s) => document.querySelector(s);
+const esc = (v) =>
+  String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+// 오류 상세(스택, 키)는 화면에 그대로 내보내지 않는다 (NF3002)
+async function api(path, opts = {}) {
+  let res;
+  try {
+    res = await fetch(API + path, { headers: { "Content-Type": "application/json" }, ...opts });
+  } catch {
+    throw new Error("서버에 연결하지 못했습니다. 서버가 켜져 있는지 확인하세요.");
+  }
+  if (res.status === 204) return null;
+  let body = null;
+  try { body = await res.json(); } catch { /* 본문 없음 */ }
+  if (!res.ok) {
+    const d = body?.detail;
+    const msg = typeof d === "string" ? d : res.status === 422 ? "입력값을 확인하세요." : "요청을 처리하지 못했습니다.";
+    throw new Error(msg);
+  }
+  return body;
+}
+
+// ── 탭 ──
+document.querySelectorAll(".tab").forEach((b) =>
+  b.addEventListener("click", () => showTab(b.dataset.tab)),
+);
+function showTab(name) {
+  document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
+  document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("hidden", p.id !== `tab-${name}`));
+  if (name === "plans") loadPlans();
+  if (name === "calendar") loadCalendar();
+  if (name === "logs") loadLogs();
+}
+
+// ── 키 누락 안내 ──
+const KEY_LABEL = { GMS_API_KEY: "LLM(GMS) 키", GMS_BASE_URL: "LLM(GMS) 주소", JOBALIO_KEY: "공공데이터포털(잡알리오) 키", KAKAO_REST_KEY: "카카오 REST 키" };
+function chip(label, ok, title = "") {
+  return `<span class="chip ${ok ? "on" : "off"}" title="${esc(title)}">${esc(label)}</span>`;
+}
+async function checkHealth() {
+  try {
+    const h = await api("/api/health");
+    $("#chips").innerHTML = [
+      chip("LLM", h.keys.GMS_API_KEY && h.keys.GMS_BASE_URL, "요청 분석과 문장 작성"),
+      chip("공고 API", h.keys.JOBALIO_KEY, "공공기관 채용정보"),
+      chip("통근", h.keys.KAKAO_REST_KEY, "카카오 길찾기"),
+      chip(`달력 ${h.calendar === "google" ? "Google" : h.calendar === "local" ? "로컬" : "미연결"}`, h.calendar !== "unavailable", h.calendar_error || "일정 조회와 등록"),
+      chip(`기술 문서 ${h.knowledge_chunks || 0}`, h.knowledge_chunks > 0, h.knowledge_chunks > 0 ? "RAG 색인 청크 수" : "색인 없음: python build_rag_index.py"),
+      chip("실행 로그", h.logging_agent, "로깅 Agent 구독"),
+    ].join("");
+    $("#chat-mode").value = h.agent_mode === "pw" ? "pw" : "single";
+    const missing = Object.entries(h.keys).filter(([, v]) => !v).map(([k]) => KEY_LABEL[k] || k);
+    if (missing.length) {
+      $("#banner").textContent = `설정되지 않은 키가 있습니다: ${missing.join(", ")}. 해당 기능은 안내 메시지로 대신합니다.`;
+      $("#banner").classList.remove("hidden");
+    }
+  } catch (e) {
+    $("#banner").textContent = e.message;
+    $("#banner").classList.remove("hidden");
+  }
+}
+
+// ── 대화 ──
+let chatId = null;
+let lastCond = {};
+
+$("#chat-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const text = $("#chat-input").value.trim();
+  if (!text) return;
+  $("#welcome")?.remove();
+  addMsg("user", esc(text));
+  $("#chat-input").value = "";
+  setBusy(true, "요청 분석 중…");
+  try {
+    const r = await api("/api/chat", { method: "POST", body: JSON.stringify({ message: text, chat_id: chatId, mode: $("#chat-mode").value }) });
+    chatId = r.chat_id;
+    await demoPlay(r);
+  } catch (err) {
+    addMsg("error", esc(err.message));
+  } finally {
+    setBusy(false);
+  }
+});
+
+const WELCOME = $("#welcome").outerHTML;
+const TRACE_EMPTY = $("#trace").innerHTML;
+$("#messages").addEventListener("click", (e) => {
+  if (!e.target.classList.contains("example")) return;
+  $("#chat-input").value = e.target.textContent;
+  $("#chat-input").focus();
+});
+
+$("#chat-new").addEventListener("click", () => {
+  chatId = null;
+  lastCond = {};
+  $("#messages").innerHTML = WELCOME;
+  $("#conditions").innerHTML = "";
+  $("#trace").innerHTML = TRACE_EMPTY;
+});
+
+function setBusy(on, text = "") {
+  $("#chat-send").disabled = on;
+  $("#status").textContent = text;
+  $("#status").classList.toggle("hidden", !on);
+}
+
+function addMsg(kind, html) {
+  const div = document.createElement("div");
+  div.className = `msg ${kind}`;
+  div.innerHTML = html;
+  $("#messages").appendChild(div);
+  div.scrollIntoView({ block: "end" });
+  return div;
+}
+
+const VERDICT = { recommended: "추천", conditional: "확인 필요", excluded: "제외" };
+let cardSeq = 0;
+const cardData = {};
+
+function renderAnswer(r) {
+  let html = esc(r.answer);
+  const res = r.result;
+  if (res?.knowledge) {
+    // F3022: 답변 본문 + 근거 문서와 출처. 인용된 근거를 먼저, 나머지는 접어 둔다
+    const k = res.knowledge;
+    html = esc(r.answer.split("\n\n근거 문서\n")[0]);
+    const src = (x) => `<li class="src ${x.cited ? "cited" : ""}"><b>[${x.rank}] ${esc(x.title)}</b> <span class="badge">${esc(x.source_type)}</span>
+      <a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.source)} 원문</a> <span class="muted small">수집 ${esc(x.collected_at)} · 유사도 ${x.score}</span>
+      <div class="muted small">${esc(x.excerpt)}…</div></li>`;
+    const cited = k.sources.filter((x) => x.cited), rest = k.sources.filter((x) => !x.cited);
+    if (k.status !== "OK") html += `<div class="notice warn">기술 문서 검색: ${esc(k.status)} — ${esc(k.message)}</div>`;
+    if (cited.length) html += `<div class="sources"><div class="muted small">근거 문서 (답변에 인용됨)</div><ul>${cited.map(src).join("")}</ul></div>`;
+    if (rest.length) html += `<details><summary>검색됐지만 인용되지 않은 문서 ${rest.length}건</summary><div class="sources"><ul>${rest.map(src).join("")}</ul></div></details>`;
+    if (k.notice) html += `<div class="muted small">※ ${esc(k.notice)}</div>`;
+    addMsg("bot", html);
+    return;
+  }
+  if (res) {
+    const notes = [];
+    if (res.replans?.length)
+      notes.push(`재계획 ${res.replans.length}회: ` + res.replans.map((x) => esc(x.detail)).join(" → "));
+    if (res.stopped_reason) notes.push(`중단 사유: ${esc(res.stopped_reason)}`);
+    if (res.tool_failures?.length) notes.push(`확인 실패 ${res.tool_failures.length}건 (${[...new Set(res.tool_failures.map((f) => f.tool))].join(", ")}) — 해당 항목은 '확인 필요'로 표시했습니다.`);
+    if (notes.length) html += `<div class="notice warn">${notes.join("<br>")}</div>`;
+    const cards = [
+      ...res.recommended.map((p) => card(p, "recommended")),
+      ...res.conditional.map((p) => card(p, "conditional")),
+    ];
+    if (cards.length) html += `<div class="cards">${cards.join("")}</div>`;
+    if (res.excluded.length)
+      html += `<details><summary>제외한 공고 ${res.excluded_total}건 (사유 보기)</summary><div class="cards">${res.excluded.map((p) => card(p, "excluded")).join("")}</div></details>`;
+  }
+  const div = addMsg(r.intent === "error" ? "error" : "bot", html);
+  div.querySelectorAll("[data-plan]").forEach((b) => b.addEventListener("click", () => planFromCard(cardData[b.dataset.plan])));
+}
+
+function card(p, v) {
+  const id = `c${++cardSeq}`;
+  cardData[id] = p;
+  const checks = p.checks.map((c) => `<li class="chk ${c.status}"><b>${esc(c.name)}</b> ${esc(c.basis)}</li>`).join("");
+  const ev = p.evidence.map((e) => `${esc(e.tool)}: ${esc(e.value)}`).join(" · ");
+  const link = p.url ? ` <a href="${esc(p.url)}" target="_blank" rel="noopener">원문</a>` : "";
+  const btn = v === "excluded" ? "" : `<button class="ghost" data-plan="${id}">계획에 추가</button>`;
+  return `<div class="card ${v}">
+    <div class="head"><span><span class="badge">${VERDICT[v]}</span> <span class="title">${esc(p.company)}</span> ${esc(p.title)}${link}</span>${btn}</div>
+    <ul>${checks}</ul>
+    <div class="evidence">근거 Tool 결과 — ${ev}</div>
+  </div>`;
+}
+
+function renderConditions(cond, trace) {
+  const changed = trace.find((m) => m.event === "conditions")?.payload.changed || {};
+  const LABEL = { region: "지역", recruit_type: "신입/경력", keyword: "키워드", employment_type: "고용형태", deadline_before: "마감 기한", origin: "출발지", max_commute_min: "통근 상한(분)", prep_days: "준비 일수", certificates: "자격증", include_greenhouse: "민간 포함", work_time: "작업 시간" };
+  const items = Object.entries(cond || {}).map(
+    ([k, v]) => `<span class="${k in changed ? "changed" : ""}">${LABEL[k] || k}: ${esc(condValue(k, v))}</span>`,
+  );
+  $("#conditions").innerHTML = items.length ? `<div class="muted">현재 조건 (파란색: 이번 요청에서 바뀜)</div>${items.join("")}` : "";
+  lastCond = cond;
+}
+
+// 실행 순서대로: 단계, Tool 호출, 재계획 지점을 구분해 표시
+const STEP_KO = { analyze: "① 요청 분석", plan: "② 작업 계획", execute: "③ Tool 실행", judge: "④ 제약 판단", respond: "⑤ 응답 생성" };
+function renderTrace(ol, events) {
+  const out = [];
+  const argText = (a) => Object.entries(a || {}).map(([k, v]) => `${k}=${v}`).join(", ");
+  for (const m of events) {
+    const p = m.payload;
+    switch (m.event) {
+      case "step.enter":
+        out.push(`<li class="step">${STEP_KO[p.step] || p.step}</li>`);
+        break;
+      case "llm.decision":
+        out.push(`<li>LLM 판단: 의도 <b>${esc(p.intent)}</b> — ${esc(p.reason)}</li>`);
+        break;
+      case "plan":
+        out.push(`<li>${p.steps.length ? "계획: " + p.steps.map((s) => esc(s.tool)).join(" → ") : "Tool 없이 답함"}<br><span class="muted">${esc(p.reason)}</span></li>`);
+        break;
+      case "tool.call":
+        break;
+      case "tool.result":
+        out.push(`<li class="tool ${p.ok ? "ok" : "fail"}">${p.ok ? "✔" : "✘"} ${esc(p.tool)} <span class="ms">${p.ms}ms</span>${p.ok ? toolBrief(p) : ` — ${esc(p.message)}`}</li>`);
+        break;
+      case "tool.cache_hit":
+        out.push(`<li class="cache">↺ ${esc(p.tool)} 캐시 사용 (${esc(argText(p.args))})</li>`);
+        break;
+      case "judge":
+        if (p.kind === "knowledge") {
+          out.push(`<li>근거 ${p.hits}건 ${p.grounded ? "확보" : "없음 → 근거 없이 답하지 않음"}</li>`);
+          break;
+        }
+        out.push(`<li>추천 ${p.recommended} · 확인 필요 ${p.conditional} · 제외 ${p.excluded} (상세 확인 ${p.examined}건)</li>`);
+        break;
+      case "planner.tasks":
+        out.push(p.rebuild
+          ? `<li class="replan">⟲ Planner 작업 목록 재구성: ${esc(p.rebuild)}${p.tasks.length ? "" : " (추가 작업 없음)"}</li>`
+          : `<li class="pw">Planner → Worker 작업 ${p.tasks.length}개: ${p.tasks.map((t) => `${esc(t.tool)}<span class="muted">(고정: ${esc(t.fixed.join(", ") || "없음")})</span>`).join(" → ")}${p.blocked?.length ? ` <span class="muted">· 제외: ${esc(p.blocked.join(", "))}</span>` : ""}</li>`);
+        break;
+      case "worker.decision":
+        out.push(`<li class="pw ${p.by === "llm" ? "llm" : ""}">Worker 판단(${p.by === "llm" ? "LLM" : "규칙"}): ${esc(p.tool)} ${esc(p.code)} → <b>${{ retry: "인자를 고쳐 재시도", skip: "건너뜀", replan: "Planner에 계획 변경 요청" }[p.action]}</b>${p.args_after ? ` (${esc(JSON.stringify(p.args_after))})` : ""}<br><span class="muted">${esc(p.reason)}</span></li>`);
+        break;
+      case "worker.report": {
+        const n = (st) => p.results.filter((x) => x.status === st).length;
+        out.push(`<li class="pw">Worker → Planner 수행 결과: 완료 ${n("done")} · 건너뜀 ${n("skipped")} · 실패 ${n("failed")}${p.results.some((x) => x.revised) ? ` · 고쳐 부름 ${p.results.filter((x) => x.revised).length}` : ""}${p.requests.length ? ` · 계획 변경 요청 ${p.requests.length}` : ""}</li>`);
+        break;
+      }
+      case "verify":
+        out.push(`<li class="${p.status === "경고" ? "replan" : "muted"}">로깅 Agent 판정: ${esc(p.status)}${p.codes?.length ? ` — ${esc(p.codes.join(", "))}` : ""}</li>`);
+        break;
+      case "replan":
+        out.push(`<li class="replan">⟳ 재계획 ${p.count}/${p.limit}: ${esc(p.cause)} → ${esc(p.detail)}</li>`);
+        break;
+      case "replan.stop":
+        out.push(`<li class="replan">■ ${esc(p.reason)}</li>`);
+        break;
+      case "llm.answer":
+        if (!p.ok) out.push(`<li class="err">LLM 문장 작성 실패 → 기본 형식으로 답함</li>`);
+        break;
+      case "error":
+        out.push(`<li class="err">오류(${esc(p.code)}): ${esc(p.message)}</li>`);
+        break;
+      case "session.end":
+        out.push(`<li class="muted">완료 ${p.ms}ms</li>`);
+        break;
+    }
+  }
+  ol.innerHTML = out.join("") || `<li class="muted">이벤트 없음</li>`;
+}
+
+function toolBrief(p) {
+  if (p.tool === "search_postings") return ` — ${p.count}건 (조건 일치 ${p.total_matched}건)`;
+  if (p.tool === "get_posting_detail") return ` — ${esc(p.company)}`;
+  if (p.tool === "get_commute") return ` — ${esc(p.destination)} ${p.duration_min}분`;
+  if (p.tool === "search_knowledge") return ` — 근거 ${p.count}건 (${esc((p.titles || []).slice(0, 2).join(", "))})`;
+  if (p.tool === "get_free_busy") return ` — ${esc(p.date_from)}~${esc(p.date_to)} 일정 ${p.busy_count}건`;
+  if (p.tool === "create_calendar_event") return ` — 계획 #${p.plan_id}`;
+  return "";
+}
+
+// ── 지원 계획 ──
+const form = $("#plan-form");
+
+function planFromCard(p) {
+  showTab("plans");
+  resetForm();
+  form.elements.title.value = `${p.company} 지원서 작성`;
+  form.elements.plan_date.value = p.suggested_date;
+  form.elements.task.value = "자소서·서류 준비";
+  form.elements.posting_key.value = p.posting_key;
+  form.elements.company.value = p.company;
+  form.elements.posting_title.value = p.title;
+  form.elements.deadline_at.value = p.deadline_at || "";
+  form.elements.url.value = p.url || "";
+  $("#plan-posting").textContent = `공고: ${p.company} ${p.title} (마감 ${p.deadline_at || "미확인"}) — 시작·종료 시각을 정해 저장하세요.`;
+  form.elements.start_time.focus();
+}
+
+function resetForm() {
+  form.reset();
+  form.elements.plan_id.value = "";
+  $("#plan-submit").textContent = "저장";
+  $("#plan-cancel").classList.add("hidden");
+  $("#plan-posting").textContent = "";
+}
+$("#plan-cancel").addEventListener("click", resetForm);
+
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = Object.fromEntries(new FormData(form));
+  const id = f.plan_id;
+  const body = id
+    ? { title: f.title, plan_date: f.plan_date, start_time: f.start_time, end_time: f.end_time, task: f.task || null, memo: f.memo || null }
+    : Object.fromEntries(Object.entries(f).filter(([k, v]) => k !== "plan_id" && v !== ""));
+  try {
+    const r = await api(id ? `/api/plans/${id}` : "/api/plans", { method: id ? "PATCH" : "POST", body: JSON.stringify(body) });
+    showPlanMsg(r.message, r.overlaps.length > 0);
+    resetForm();
+    loadPlans();
+  } catch (err) {
+    showPlanMsg(err.message, true);
+  }
+});
+
+function showPlanMsg(text, warn) {
+  const el = $("#plan-msg");
+  el.textContent = text;
+  el.className = `notice ${warn ? "warn" : ""}`;
+}
+
+let plansCache = [];
+async function loadPlans() {
+  try {
+    plansCache = await api("/api/plans");
+  } catch (err) {
+    showPlanMsg(err.message, true);
+    return;
+  }
+  const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const week = new Date(Date.now() + 7 * 864e5 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const stat = (n, label, cls = "") => `<div class="stat ${cls}"><b>${n}</b><span>${label}</span></div>`;
+  const overlapN = plansCache.filter((p) => p.overlap_ids.length).length;
+  $("#plan-stats").innerHTML =
+    stat(plansCache.length, "전체 계획") +
+    stat(plansCache.filter((p) => p.plan_date >= today && p.plan_date <= week).length, "앞으로 7일") +
+    stat(plansCache.filter((p) => p.calendar_event_id).length, "달력 등록") +
+    stat(overlapN, "시간 겹침", overlapN ? "warn" : "");
+  $("#plan-list").innerHTML =
+    plansCache
+      .map(
+        (p) => `<tr class="${p.overlap_ids.length ? "overlap" : ""}">
+      <td>${esc(p.plan_date)}</td>
+      <td>${esc(p.start_time)}~${esc(p.end_time)}${p.overlap_ids.length ? `<div class="overlap-tag">시간 겹침: #${p.overlap_ids.join(", #")}</div>` : ""}</td>
+      <td>#${p.plan_id} ${esc(p.title)}<div class="muted">${esc(p.task || "")} ${esc(p.memo || "")}</div></td>
+      <td>${p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.company || "원문")}</a>` : esc(p.company || "")}</td>
+      <td>${esc(p.deadline_at || "")}</td>
+      <td class="muted">${esc(p.created_at.replace("T", " "))}</td>
+      <td>${p.calendar_event_id ? `<span class="muted" title="${esc(p.calendar_event_id)}">달력 등록됨</span>` : `<button class="ghost" data-cal="${p.plan_id}">캘린더 등록</button>`} <button class="ghost" data-edit="${p.plan_id}">수정</button> <button class="danger" data-del="${p.plan_id}">삭제</button></td>
+    </tr>`,
+      )
+      .join("") || `<tr><td colspan="7" class="muted">저장한 계획이 없습니다. 대화에서 공고의 '계획에 추가'를 누르거나 위에서 직접 추가하세요.</td></tr>`;
+  document.querySelectorAll("[data-edit]").forEach((b) => b.addEventListener("click", () => editPlan(+b.dataset.edit)));
+  document.querySelectorAll("[data-del]").forEach((b) => b.addEventListener("click", () => deletePlan(+b.dataset.del)));
+  document.querySelectorAll("[data-cal]").forEach((b) => b.addEventListener("click", () => registerCalendar(+b.dataset.cal)));
+}
+
+// 달력 등록(F3023): 보내는 값은 계획 번호 하나. 제목·시각은 서버가 저장소에서 읽는다.
+async function registerCalendar(id) {
+  try {
+    const r = await api(`/api/plans/${id}/calendar`, { method: "POST" });
+    showPlanMsg(`#${id} 계획을 달력(${r.backend})에 등록했습니다: ${r.summary} ${r.start.slice(0, 16).replace("T", " ")}~${r.end.slice(11, 16)}`, false);
+    loadPlans();
+  } catch (err) {
+    showPlanMsg(err.message, true);
+  }
+}
+
+function editPlan(id) {
+  const p = plansCache.find((x) => x.plan_id === id);
+  if (!p) return;
+  resetForm();
+  for (const k of ["plan_id", "title", "plan_date", "start_time", "end_time", "task", "memo"]) form.elements[k].value = p[k] ?? "";
+  $("#plan-submit").textContent = `#${id} 수정 저장`;
+  $("#plan-cancel").classList.remove("hidden");
+  $("#plan-posting").textContent = p.company ? `공고: ${p.company} ${p.posting_title || ""}` : "";
+}
+
+async function deletePlan(id) {
+  if (!confirm(`#${id} 계획을 삭제할까요?`)) return;
+  try {
+    await api(`/api/plans/${id}`, { method: "DELETE" });
+    showPlanMsg(`#${id} 계획을 삭제했습니다.`, false);
+    loadPlans();
+  } catch (err) {
+    showPlanMsg(err.message, true);
+  }
+}
+
+// ── 달력: 공고 마감일 + 지원 계획 + 달력 일정 ──
+const localIso = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+let calMonth = localIso(new Date()).slice(0, 7);
+let calData = null;
+let calSelected = null;
+
+function shiftMonth(n) {
+  const [y, m] = calMonth.split("-").map(Number);
+  calMonth = localIso(new Date(y, m - 1 + n, 1)).slice(0, 7);
+  calSelected = null;
+  loadCalendar();
+}
+$("#cal-prev").addEventListener("click", () => shiftMonth(-1));
+$("#cal-next").addEventListener("click", () => shiftMonth(1));
+$("#cal-today").addEventListener("click", () => {
+  calMonth = localIso(new Date()).slice(0, 7);
+  calSelected = localIso(new Date());
+  loadCalendar();
+});
+// 필터: 값이 바뀌면 바로 다시 불러온다(키워드·준비 일수는 입력이 멈춘 뒤)
+const calForm = $("#cal-filter");
+let calTimer = null;
+calForm.addEventListener("submit", (e) => { e.preventDefault(); loadCalendar(); });
+calForm.addEventListener("change", () => loadCalendar());
+calForm.addEventListener("input", (e) => {
+  if (!["keyword", "prep_days"].includes(e.target.name)) return;
+  clearTimeout(calTimer);
+  calTimer = setTimeout(loadCalendar, 400);
+});
+$("#cal-reset").addEventListener("click", () => { calForm.reset(); loadCalendar(); });
+
+// 대화 탭에서 정해진 조건을 달력 필터로 (말하지 않은 조건은 건드리지 않고 비운다)
+$("#cal-from-chat").addEventListener("click", () => {
+  const c = lastCond || {};
+  if (!Object.keys(c).length) {
+    $("#cal-active").innerHTML = `<span>대화에서 정한 조건이 아직 없습니다. 대화 탭에서 먼저 요청해 보세요.</span>`;
+    return;
+  }
+  calForm.reset();
+  const el = calForm.elements;
+  const region = [...el.region.options].find((o) => o.value && (o.value === c.region || o.value.includes(c.region || "\u0000")));
+  if (region) el.region.value = region.value;
+  if (["신입", "경력"].includes(c.recruit_type)) el.recruit_type.value = c.recruit_type;
+  if (c.keyword) el.keyword.value = c.keyword;
+  if (c.prep_days) el.prep_days.value = c.prep_days;
+  if (c.employment_type) calForm.querySelectorAll("[name=employment]").forEach((x) => (x.checked = x.value === c.employment_type));
+  loadCalendar();
+});
+
+// 표시 층: 공고 마감 / 지원 계획 / 달력 일정을 켜고 끈다 (서버를 다시 부르지 않는다)
+const calLayers = { deadline: true, plan: true, busy: true };
+document.querySelectorAll("[data-layer]").forEach((b) =>
+  b.addEventListener("click", () => {
+    calLayers[b.dataset.layer] = !calLayers[b.dataset.layer];
+    b.classList.toggle("on", calLayers[b.dataset.layer]);
+    applyLayers();
+    if (calData) renderDay(calSelected);
+  }),
+);
+function applyLayers() {
+  for (const k of Object.keys(calLayers)) $("#cal-grid").classList.toggle(`hide-${k}`, !calLayers[k]);
+}
+
+function fillSelect(sel, pairs) {
+  const keep = sel.value;
+  sel.innerHTML = `<option value="">전체</option>` + pairs.map(([v, n]) => `<option value="${esc(v)}">${esc(v)} (${n})</option>`).join("");
+  sel.value = keep;
+}
+
+const FILTER_KO = { region: "지역", recruit_type: "신입·경력", ncs: "직무", keyword: "키워드", prep_days: "준비 일수", plan: "계획", employment: "고용형태" };
+const PLAN_KO = { with: "계획 세운 공고", without: "계획 없는 공고" };
+
+async function loadCalendar() {
+  const fd = new FormData(calForm);
+  const q = new URLSearchParams({ month: calMonth });
+  const active = [];
+  for (const k of ["region", "recruit_type", "ncs", "keyword", "prep_days", "plan"]) {
+    const v = String(fd.get(k) || "").trim();
+    if (!v) continue;
+    q.set(k, v);
+    active.push(`${FILTER_KO[k]}: ${k === "plan" ? PLAN_KO[v] : k === "prep_days" ? v + "일 이상 남은 공고" : v}`);
+  }
+  const emp = fd.getAll("employment");
+  if (emp.length) {
+    q.set("employment", emp.join(","));
+    active.push(`고용형태: ${emp.map((e) => EMP_KO[e]).join(", ")}`);
+  }
+  $("#cal-active").innerHTML = active.map((a) => `<span class="changed">${esc(a)}</span>`).join("");
+  const [y, m] = calMonth.split("-");
+  $("#cal-title").textContent = `${y}년 ${+m}월`;
+  $("#cal-grid").classList.add("loading");
+  $("#cal-summary").textContent = "공고를 불러오는 중… (처음에는 5~10초 걸립니다)";
+  try {
+    calData = await api(`/api/calendar/overview?${q}`);
+  } catch (err) {
+    $("#cal-error").textContent = err.message;
+    $("#cal-error").classList.remove("hidden");
+    $("#cal-grid").classList.remove("loading");
+    return;
+  }
+  $("#cal-grid").classList.remove("loading");
+  const er = calData.errors;
+  $("#cal-error").classList.toggle("hidden", !er.length);
+  $("#cal-error").textContent = er.map((e) => `${e.source}: ${e.message}`).join(" · ") + (er.length ? " — 해당 항목은 달력에서 빠졌습니다(없는 것이 아니라 확인하지 못한 것)." : "");
+  const t = calData.totals;
+  $("#cal-summary").textContent = `진행 중 공고 ${t.postings}건 중 이번 달 마감 ${t.deadlines_in_month}건 · 계획 ${t.plans}건 · 일정 ${t.busy}건`;
+  fillSelect(calForm.elements.region, calData.facets.regions);
+  fillSelect(calForm.elements.ncs, calData.facets.ncs);
+  renderCalendar();
+  applyLayers();
+  renderUndated();
+  renderDay(calSelected && calSelected.startsWith(calMonth) ? calSelected : calData.today.startsWith(calMonth) ? calData.today : null);
+}
+
+function renderCalendar() {
+  const cells = [];
+  for (let i = 0; i < calData.first_weekday; i++) cells.push(`<div class="cal-cell empty"></div>`);
+  for (let d = 1; d <= calData.days_in_month; d++) {
+    const iso = `${calMonth}-${String(d).padStart(2, "0")}`;
+    const v = calData.days[iso] || { deadlines: [], plans: [], busy: [] };
+    const wd = (calData.first_weekday + d - 1) % 7;
+    const cls = ["cal-cell", iso === calData.today ? "today" : "", iso < calData.today ? "past" : "", wd === 5 ? "sat" : wd === 6 ? "sun" : ""].join(" ");
+    const items = [];
+    if (v.deadlines.length) {
+      items.push(`<div class="ev deadline"><b>마감 ${v.deadlines.length}</b> ${esc(v.deadlines[0].company_name_raw || "")}${v.deadlines.length > 1 ? " 외" : ""}</div>`);
+    }
+    for (const p of v.plans.slice(0, 2)) items.push(`<div class="ev plan">${esc(p.start_time)} ${esc(p.title)}</div>`);
+    if (v.plans.length > 2) items.push(`<div class="ev more">계획 +${v.plans.length - 2}</div>`);
+    if (v.busy.length) items.push(`<div class="ev busy">일정 ${v.busy.length}건 ${esc(v.busy[0].start)}~</div>`);
+    cells.push(`<button type="button" class="${cls}" data-day="${iso}"><span class="num">${d}</span>${items.join("")}</button>`);
+  }
+  $("#cal-grid").innerHTML = cells.join("");
+  document.querySelectorAll("[data-day]").forEach((b) => b.addEventListener("click", () => renderDay(b.dataset.day)));
+}
+
+const EMP_KO = { fulltime: "정규직", contract: "계약직", intern: "인턴", other: "기타" };
+const EXP_KO = { new: "신입", experienced: "경력", new_or_experienced: "신입·경력", any: "무관", unspecified: "" };
+const calPostings = {};
+function postingRow(p) {
+  calPostings[p.posting_key] = p;
+  const tags = [EXP_KO[p.experience_level], (p.employment_types || []).map((t) => EMP_KO[t] || t).join("·"), (p.locations || []).slice(0, 2).join("·"), (p.ncs || []).slice(0, 2).join("·"), p.has_plan ? "계획 있음" : ""].filter(Boolean).join(" · ");
+  return `<li><div><b>${esc(p.company_name_raw || "(기관 미상)")}</b> ${esc(p.title)}${p.url ? ` <a href="${esc(p.url)}" target="_blank" rel="noopener">원문</a>` : ""}<div class="muted small">${esc(tags)}</div></div>
+    <button class="ghost" data-calplan="${esc(p.posting_key)}">계획에 추가</button></li>`;
+}
+function bindCalPlan(root) {
+  root.querySelectorAll("[data-calplan]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const p = calPostings[b.dataset.calplan];
+      planFromCard({ company: p.company_name_raw || "(기관 미상)", title: p.title, posting_key: p.posting_key, deadline_at: p.deadline_at, url: p.url, suggested_date: calData.today });
+    }),
+  );
+}
+
+function renderDay(iso) {
+  calSelected = iso;
+  document.querySelectorAll("[data-day]").forEach((b) => b.classList.toggle("selected", b.dataset.day === iso));
+  if (!iso) {
+    $("#cal-day-title").textContent = "날짜를 고르세요";
+    $("#cal-day").innerHTML = `<p class="muted">날짜 칸을 누르면 그날 마감하는 공고와 계획, 일정이 표시됩니다.</p>`;
+    return;
+  }
+  const v = calData.days[iso] || { deadlines: [], plans: [], busy: [] };
+  const left = Math.round((new Date(iso) - new Date(calData.today)) / 864e5);
+  $("#cal-day-title").textContent = `${+iso.slice(5, 7)}월 ${+iso.slice(8)}일 ${left === 0 ? "(오늘)" : left > 0 ? `(D-${left})` : "(지남)"}`;
+  const parts = [];
+  if (v.plans.length && calLayers.plan)
+    parts.push(`<h3><i class="dot plan"></i>지원 계획 ${v.plans.length}</h3><ul class="cal-list">${v.plans.map((p) => `<li><div><b>${esc(p.start_time)}~${esc(p.end_time)}</b> #${p.plan_id} ${esc(p.title)}<div class="muted small">${esc(p.task || "")}${p.calendar_event_id ? " · 달력 등록됨" : ""}${p.overlap_ids.length ? ` · 시간 겹침 #${p.overlap_ids.join(", #")}` : ""}</div></div></li>`).join("")}</ul>`);
+  if (v.busy.length && calLayers.busy)
+    parts.push(`<h3><i class="dot busy"></i>달력 일정 ${v.busy.length}</h3><ul class="cal-list">${v.busy.map((b) => `<li><div><b>${esc(b.start)}~${esc(b.end)}</b> 바쁜 시간</div></li>`).join("")}</ul>`);
+  if (v.deadlines.length && calLayers.deadline)
+    parts.push(`<h3><i class="dot deadline"></i>이날 접수 마감 ${v.deadlines.length}</h3><ul class="cal-list">${v.deadlines.map(postingRow).join("")}</ul>`);
+  $("#cal-day").innerHTML = parts.join("") || `<p class="muted">이날 마감하는 공고나 계획, 일정이 없습니다.</p>`;
+  bindCalPlan($("#cal-day"));
+}
+
+function renderUndated() {
+  const box = $("#cal-undated");
+  box.classList.toggle("hidden", !calData.undated_total);
+  box.classList.toggle("hidden", !calData.undated_total || !calLayers.deadline);
+  box.querySelector("summary").textContent = `마감 미확인 공고 ${calData.undated_total}건 (민간, 데이터에 마감일 없음)`;
+  box.querySelector("ul").innerHTML = calData.undated.map(postingRow).join("") + (calData.undated_total > calData.undated.length ? `<li class="muted small">${calData.undated.length}건만 표시합니다. 키워드로 좁혀 보세요.</li>` : "");
+  bindCalPlan(box);
+}
+
+// ── 실행 로그 ──
+$("#logs-refresh").addEventListener("click", loadLogs);
+async function loadLogs() {
+  let list;
+  try {
+    list = await api("/api/logs");
+  } catch (err) {
+    $("#log-list").innerHTML = `<li class="err">${esc(err.message)}</li>`;
+    return;
+  }
+  $("#log-list").innerHTML =
+    list
+      .map(
+        (s) => `<li data-sid="${esc(s.session_id)}">
+      <div>${anomalyBadge(s)} ${esc(s.user || "(요청 없음)")}</div>
+      <div class="meta">${esc(s.started.replace("T", " ").slice(0, 19))} · 이벤트 ${s.events} · Tool ${s.tool_calls}${s.tool_failures ? ` (실패 ${s.tool_failures})` : ""} · 재계획 ${s.replans}
+      <button class="danger" data-logdel="${esc(s.session_id)}">삭제</button></div>
+    </li>`,
+      )
+      .join("") || `<li class="muted">실행 로그가 없습니다.</li>`;
+  document.querySelectorAll("[data-sid]").forEach((li) =>
+    li.addEventListener("click", (e) => {
+      if (e.target.dataset.logdel) return;
+      document.querySelectorAll("[data-sid]").forEach((x) => x.classList.toggle("active", x === li));
+      showLog(li.dataset.sid);
+    }),
+  );
+  document.querySelectorAll("[data-logdel]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      try {
+        await api(`/api/logs/${b.dataset.logdel}`, { method: "DELETE" });
+        $("#log-detail").innerHTML = `<li class="muted">왼쪽에서 세션을 고르세요.</li>`;
+        $("#log-title").textContent = "삭제했습니다";
+        $("#log-anomaly").className = "hidden";
+        loadLogs();
+      } catch (err) {
+        alert(err.message);
+      }
+    }),
+  );
+}
+
+// 이상 징후(F3020): 판정(규칙)과 진단(LLM)을 구분해 보여 준다
+const ANOMALY_CLS = { "경고": "warn", "이상 없음": "ok", "판정 불가": "unknown" };
+function anomalyBadge(s) {
+  if (!s.anomaly_status) return `<span class="abadge unknown" title="아직 판정하지 않은 기록">미판정</span>`;
+  return `<span class="abadge ${ANOMALY_CLS[s.anomaly_status]}" title="${esc((s.anomaly_codes || []).join(", "))}">${esc(s.anomaly_status)}${s.diagnosed ? " · 진단" : ""}</span>`;
+}
+function evidenceText(f) {
+  const e = f.evidence || {};
+  if (e.calls) return e.calls.map((c) => `${c.tool} 같은 입력 ${c.count}회`).join(", ");
+  if (e.replans !== undefined) return `재계획 ${e.replans}회 (상한 ${e.limit}회)`;
+  if (Array.isArray(e.tools)) return `계획에 없던 호출: ${e.tools.join(", ")}`;
+  if (e.tools) return Object.entries(e.tools).map(([t, n]) => `${t} 연속 ${n}회 실패`).join(", ");
+  return "";
+}
+function renderAnomaly(sid, a) {
+  const v = a.verdict, d = a.diagnosis;
+  const flags = v.flags.map((f) => `<li><b>${esc(f.rule)}</b> ${esc(evidenceText(f))}</li>`).join("");
+  const unj = v.unjudged.map((u) => `<li class="muted">${esc(u.rule)}: ${esc(u.reason)} (판정하지 못함)</li>`).join("");
+  let diag = "";
+  if (v.status === "경고") {
+    diag = d?.ok
+      ? `<div class="diag"><b>원인 진단 (LLM)</b> <span class="muted small">${esc(d.diagnosed_at.replace("T", " "))}</span><p>${esc(d.text)}</p></div>`
+      : `<div class="diag">${d ? `<span class="err">진단 실패: ${esc(d.error || "")}</span> ` : `<span class="muted">진단이 아직 없습니다.</span> `}<button class="ghost" id="diag-btn">원인 진단 요청</button></div>`;
+  }
+  $("#log-anomaly").className = `anomaly ${ANOMALY_CLS[v.status]}`;
+  $("#log-anomaly").innerHTML = `<div><span class="abadge ${ANOMALY_CLS[v.status]}">${esc(v.status)}</span> <b>이상 징후 판정 (규칙)</b> <span class="muted small">이벤트 ${v.events}건 기준${v.status === "경고" ? "" : " · 모델 호출 없음"}</span></div>
+    ${flags || unj ? `<ul>${flags}${unj}</ul>` : ""}${diag}`;
+  $("#diag-btn")?.addEventListener("click", async (e) => {
+    e.target.disabled = true;
+    e.target.textContent = "진단 중…";
+    try {
+      renderAnomaly(sid, await api(`/api/logs/${sid}/diagnose`, { method: "POST" }));
+      loadLogs();
+    } catch (err) {
+      e.target.disabled = false;
+      e.target.textContent = err.message;
+    }
+  });
+}
+
+async function showLog(sid) {
+  try {
+    const d = await api(`/api/logs/${sid}`);
+    $("#log-title").textContent = `세션 ${sid} (${d.events.length}개 이벤트, 실행 순서)`;
+    renderTrace($("#log-detail"), d.events);
+    renderAnomaly(sid, await api(`/api/logs/${sid}/anomaly`));
+  } catch (err) {
+    $("#log-title").textContent = err.message;
+  }
+}
+
+checkHealth();
+
+</script>
+    <script>
+// ── 데모 전용: 실행 과정 단계별 재생, 둘러보기, 상태 칩 ──
+{
+  const SC = [{"title": "한 번에 충족", "desc": "조건 한 문장으로 추천과 제외 사유까지", "q": "서울 신입 정규직 공고, 수원역에서 차로 60분 이내, 준비 4일", "mode": "single", "watch": "카드의 ✔ 근거(마감 역산, 통근)와 아래 '제외한 공고 49건'을 펼쳐 보세요. 이어서 입력창에 '통근 90분으로 늘려줘'를 보내면 나머지 조건은 그대로 두고 통근 상한만 바뀝니다."}, {"title": "재계획 3회와 경고", "desc": "결과가 0건이면 조건을 풀고 다음 후보로", "q": "서울 신입 공고 중에 블록체인 직무, 수원역에서 차로 70분 이내, 준비 3일", "mode": "single", "watch": "오른쪽 보라색 줄이 재계획입니다(키워드 완화 → 다음 후보 5건 → 다음 후보 5건). 같은 기관의 통근은 다시 부르지 않고 캐시(↺)를 씁니다. 상한 3회에 닿아 로깅 Agent가 '과다 재계획' 경고를 냈고, 실행 로그 탭에서 원인 진단을 볼 수 있어요."}, {"title": "Worker가 인자를 고쳐 재시도", "desc": "Planner·Worker 구조, 실패한 Tool만 다시", "q": "서울 신입 공고, 수원역에서 차로 60분 이내, 준비 2일", "mode": "pw", "watch": "'(재)우체국물류지원단'을 지도에서 못 찾자 Worker가 도착지 이름만 고쳐 다시 부릅니다(출발지는 고정 인자라 건드리지 않음). 아래 선택을 '단일 Agent'로 바꿔 같은 요청을 보내면 이 공고는 '확인 필요'로 남습니다."}, {"title": "내 달력과 대조", "desc": "자소서 쓸 시간대가 비는 날로 시작일 역산", "q": "서울 신입 공고, 강남역에서 차로 30분 이내, 준비 4일, 자소서는 19:00-21:00에 써", "mode": "single", "watch": "get_free_busy로 바쁜 시간을 읽어, 마감 전에 19~21시가 비는 날이 4일이 안 되는 공고는 제외합니다. 카드의 '계획에 추가'를 눌러 저장한 뒤 달력 탭에서 마감·계획·일정을 함께 보세요."}, {"title": "Tool 실패 처리", "desc": "못 찾은 값은 지어내지 않고 '확인 필요'", "q": "서울 신입 공고, ㅁㄴㅇㄹ에서 차로 30분 이내", "mode": "single", "watch": "출발지를 지도에서 못 찾아도 멈추지 않고, 통근 시간을 지어내지 않은 채 '확인 필요'로 답합니다. 실행 로그 탭에서 이 세션의 'Tool 실패 연속' 경고를 고르고 원인 진단을 요청해 보세요."}, {"title": "기술 질문 (RAG)", "desc": "근거 문서와 출처를 붙여 답함", "q": "공고 우대사항에 나온 Kubernetes가 뭐야?", "mode": "single", "watch": "공고 검색 Tool은 쓰지 않고 search_knowledge만 부릅니다. 답변 아래에 근거 문서와 출처가 붙습니다. 색인에 없는 용어(예: 'Terraform이 뭐야?')는 근거가 없어 답하지 않습니다."}];
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const STEP = { analyze: "① 요청 분석", plan: "② 작업 계획", execute: "③ Tool 실행", judge: "④ 제약 판단", respond: "⑤ 응답 생성" };
+  const SHOWN = new Set(["step.enter", "llm.decision", "plan", "tool.result", "tool.cache_hit", "judge", "planner.tasks", "worker.decision", "worker.report", "verify", "replan", "replan.stop", "error", "session.end"]);
+  let skip = false, pendingWatch = null;
+  const status = document.querySelector("#status"), ol = document.querySelector("#trace");
+  status.addEventListener("click", () => { skip = true; });
+
+  // 서버 응답(이벤트 목록)을 받은 뒤, 실제 앱에서 걸리는 시간 비율대로 한 단계씩 그린다
+  window.demoPlay = async (r) => {
+    skip = false;
+    renderConditions(r.conditions, r.trace);
+    const evs = r.trace;
+    const delay = evs.map((e) => {
+      const p = e.payload;
+      if (e.event === "step.enter") return 260;
+      if (e.event === "llm.decision") return 700;
+      if (e.event === "tool.result") return Math.min(Math.max(p.ms / 4, 110), 380);
+      if (e.event === "worker.decision") return 600;
+      if (e.event === "replan") return 650;
+      if (e.event === "llm.answer") return 800;
+      if (e.event === "tool.cache_hit") return 80;
+      return SHOWN.has(e.event) ? 160 : 0;
+    });
+    const total = delay.reduce((a, b) => a + b, 0), k = Math.min(1, 9000 / total);
+    let step = "";
+    for (let i = 0; i < evs.length && !skip; i++) {
+      const e = evs[i], p = e.payload;
+      if (e.event === "step.enter") step = STEP[p.step] || p.step;
+      let now = step;
+      if (e.event === "tool.result" || e.event === "tool.cache_hit") now = `${step}: ${p.tool}${p.company ? ` (${p.company})` : p.destination ? ` (${p.destination})` : ""}`;
+      if (e.event === "replan") now = `재계획 ${p.count}/${p.limit}`;
+      if (e.event === "llm.answer") now = "⑤ 응답 생성: 문장 작성";
+      status.textContent = `${now} · 누르면 건너뜁니다`;
+      if (delay[i]) await sleep(delay[i] * k);
+      if (SHOWN.has(e.event)) { renderTrace(ol, evs.slice(0, i + 1)); ol.scrollTop = ol.scrollHeight; }
+    }
+    renderTrace(ol, evs);
+    ol.scrollTop = ol.scrollHeight;
+    renderAnswer(r);
+    if (pendingWatch) {
+      const note = addMsg("bot watch", `<b>여기서 볼 것</b> ${esc(pendingWatch.watch)}${r.replayed ? `<div class="muted small">이 요청은 2026-11-20 실제 실행 기록(이벤트와 답변 문장)을 그대로 재생했습니다.</div>` : ""}`);
+      pendingWatch = null;
+      note.scrollIntoView({ block: "end" });
+    }
+  };
+
+  // 둘러보기: 시나리오 버튼 하나로 새 대화 → 모드 설정 → 전송
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-scn]");
+    if (b) {
+      if (document.querySelector("#chat-send").disabled) return;
+      const sc = SC[+b.dataset.scn];
+      showTab("chat");
+      document.querySelector("#chat-new").click();
+      document.querySelector("#chat-mode").value = sc.mode || "single";
+      document.querySelector("#chat-input").value = sc.q;
+      pendingWatch = sc;
+      document.querySelectorAll("#tour [data-scn]").forEach((x) => x.classList.toggle("on", x === b || x.dataset.scn === b.dataset.scn));
+      document.querySelector("#chat-form").requestSubmit();
+    }
+    const t = e.target.closest("[data-goto]");
+    if (t) showTab(t.dataset.goto);
+  });
+
+  // 상태 칩: 실제 연결처럼 보이지 않게 데모 표기로 바꾼다
+  const chips = document.querySelector("#chips");
+  const demoChips = () => {
+    const c = (label, title) => `<span class="chip" title="${title}">${label}</span>`;
+    chips.innerHTML = [c("LLM 대신 규칙", "데모는 요청 분석·문장 작성을 규칙으로 흉내 냅니다. 둘러보기 ①·②는 실제 실행 기록 재생"), c("공고 샘플 18", "공공 13건(실제 로그 기관) + 민간 예시 5건"), c("통근 샘플", "수원역은 실제 로그 값, 서울역·강남역·판교역은 예시"), c("달력 예시", "외부 달력에 연결하지 않습니다")].join("");
+  };
+  const chipObs = new MutationObserver(() => { if (chips.querySelector(".chip.on, .chip.off")) demoChips(); });
+  chipObs.observe(chips, { childList: true });
+  if (chips.querySelector(".chip.on, .chip.off")) demoChips();
+}
+
+</script>
+  </body>
+</html>
